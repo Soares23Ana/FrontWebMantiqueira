@@ -7,7 +7,7 @@ vi.mock('../../api/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api/client')>();
   return { ...real, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() } };
 });
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { nome: 'Ana', pode_gerenciar_equipe: false }, logout: vi.fn() }) }));
+vi.mock('../../context/AuthContext', () => ({ useUsuarioOpcional: () => undefined, useAuth: () => ({ user: { nome: 'Ana', pode_gerenciar_equipe: false }, logout: vi.fn() }) }));
 vi.mock('../../components/ThemeToggle', () => ({ default: () => null }));
 
 import { api } from '../../api/client';
@@ -133,6 +133,53 @@ describe('Central de avisos do gestor (sino)', () => {
     // "ERP" não aparece mais para a equipe.
     expect(within(painel).getByText('2 categorias do sistema da empresa sem mapeamento.')).toBeInTheDocument();
     expect(links.every((l) => l.querySelector('svg'))).toBe(true);
+  });
+
+  it('contas e contatos de exemplo aparecem no sino com número, motivo e destino (equipe e configurações)', async () => {
+    const EXEMPLO = {
+      total: 2,
+      avisos: [
+        { tipo: 'contas_exemplo', quantidade: 3, titulo: 'Contas de exemplo', detalhe: 'Contas criadas na instalação ainda ativas.', rota: '/gestor/equipe' },
+        { tipo: 'contatos_exemplo', quantidade: 2, titulo: 'Contatos de exemplo', detalhe: 'Telefone e e-mail do site ainda são de exemplo.', rota: '/gestor/configuracoes' },
+      ],
+    };
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/painel/avisos' ? EXEMPLO : {}));
+    abrir(2);
+    await userEvent.click(await screen.findByRole('button', { name: 'Avisos: 2 avisos' }));
+    const painel = await screen.findByRole('dialog', { name: 'Avisos' });
+    expect(await within(painel).findByText('3 contas de exemplo na equipe')).toBeInTheDocument();
+    expect(within(painel).getByText('2 contatos de exemplo nas configurações')).toBeInTheDocument();
+    expect(within(painel).getByText('Telefone e e-mail do site ainda são de exemplo.')).toBeInTheDocument();
+    expect(within(painel).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/gestor/equipe', '/gestor/configuracoes']);
+    expect(within(painel).getAllByRole('link').every((l) => l.querySelector('svg'))).toBe(true);
+  });
+
+  it('aviso sem número (quantidade ausente) aparece com o título curto, sem "0"', async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/painel/avisos'
+      ? { total: 1, avisos: [{ tipo: 'contatos_exemplo', titulo: 'Contatos de exemplo', detalhe: 'Revise os contatos.', rota: '/gestor/configuracoes' }] } : {}));
+    abrir(1);
+    await userEvent.click(await screen.findByRole('button', { name: 'Avisos: 1 aviso' }));
+    const painel = await screen.findByRole('dialog', { name: 'Avisos' });
+    expect(await within(painel).findByText('Contatos de exemplo nas configurações')).toBeInTheDocument();
+    expect(within(painel).queryByText(/\b0\b/)).not.toBeInTheDocument();
+  });
+
+  it('tipo desconhecido: mostra o texto do back, link neutro para o Painel e não quebra o resto da lista', async () => {
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/painel/avisos'
+      ? { total: 2, avisos: [
+        { tipo: 'tipo_que_o_front_nao_conhece', quantidade: 5, titulo: 'Revisar algo novo', rota: 'https://exemplo.invalido/fora' },
+        AVISOS.avisos[1],
+      ] } : {}));
+    abrir(2);
+    await userEvent.click(await screen.findByRole('button', { name: 'Avisos: 2 avisos' }));
+    const painel = await screen.findByRole('dialog', { name: 'Avisos' });
+    const desconhecido = await within(painel).findByRole('link', { name: /Revisar algo novo/ });
+    expect(desconhecido).toHaveAttribute('href', '/gestor');
+    expect(desconhecido.querySelector('svg')).not.toBeNull(); // ícone genérico
+    expect(within(painel).getByRole('link', { name: /2 pedidos parados/ })).toHaveAttribute('href', '/gestor/pedidos?parado=true');
+    // "Marcar como vistos" também funciona com o tipo desconhecido.
+    await userEvent.click(within(painel).getByRole('button', { name: 'Marcar como vistos' }));
+    expect(screen.getByRole('button', { name: 'Avisos: 2 avisos (já vistos)' })).toBeInTheDocument();
   });
 
   it('se a lista falhar, mostra o erro com "Tentar de novo"', async () => {

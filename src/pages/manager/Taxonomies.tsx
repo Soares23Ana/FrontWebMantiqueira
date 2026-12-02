@@ -5,6 +5,7 @@ import Button from '../../components/Button';
 import Icon from '../../components/Icon';
 import IconButton from '../../components/manager/IconButton';
 import Toggle from '../../components/manager/Toggle';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
 import { ErrorState, Loading } from '../../components/State';
 import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
@@ -42,7 +43,7 @@ function Info({ trechos }: { trechos: string[] }) {
 
 export default function Taxonomies() {
   return (
-    <div className="grid gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
       <TaxonomyCard title="Categorias" path="/categorias" listKey="categorias" idKey="id_categoria" hierarquica />
       <TaxonomyCard title="Marcas" path="/marcas" listKey="marcas" idKey="id_marca" />
     </div>
@@ -53,6 +54,7 @@ export default function Taxonomies() {
 // As categorias têm 2 níveis: principal e subcategoria (o produto aponta para a subcategoria, quando houver).
 function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { title: string; path: string; listKey: string; idKey: string; hierarquica?: boolean }) {
   const toast = useToast();
+  const exc = useExclusao();
   const { data, loading, error, reload } = useApi(async () => {
     // plano=true: lista plana (principais e subcategorias, com id_pai), para montar a árvore aqui.
     const d = await api.get<Record<string, Record<string, unknown>[]>>(path, { incluir_inativos: true, plano: hierarquica || undefined });
@@ -107,7 +109,13 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
   const remove = (it: Item) => {
     if (it.total_produtos > 0) return toast(`Não dá para excluir: ${it.total_produtos === 1 ? '1 produto usa' : `${plural(it.total_produtos, 'produto', 'produtos')} usam`} “${it.nome}”. Desative em vez de excluir.`, 'error');
     if (hierarquica && it.id_pai === null && data?.some((x) => x.id_pai === it.id)) return toast(`Não dá para excluir: “${it.nome}” tem subcategorias. Remova ou mova as subcategorias antes.`, 'error');
-    if (confirm(`Excluir “${it.nome}”?`)) run(() => api.del(`${path}/${it.id}`));
+    exc.pedir({
+      alvo: `“${it.nome}”`,
+      descricao: 'Nenhum produto usa este item.',
+      excluir: (corpo) => api.del(`${path}/${it.id}`, corpo),
+      sucesso: `“${it.nome}” excluído.`,
+      depois: reload,
+    });
   };
 
   const q = norm(busca.trim());
@@ -132,15 +140,15 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
   const botoesItem = (it: Item) => (
     <>
       <IconButton icon="edit" label={`Editar ${it.nome}`} title="Renomear" onClick={() => { setEditId(it.id); setEditNome(it.nome); }} />
-      <IconButton icon="trash" label={`Excluir ${it.nome}`} title="Excluir" danger="hover" onClick={() => remove(it)} />
+      {exc.pode && <IconButton icon="trash" label={`Excluir ${it.nome}`} title="Excluir" danger="hover" onClick={() => remove(it)} />}
       <Toggle checked={it.ativo} label={`${it.ativo ? 'Desativar' : 'Ativar'} ${it.nome}`} onChange={(v) => run(() => api.patch(`${path}/${it.id}`, { ativo: v }))} />
     </>
   );
 
   const formEdicao = (it: Item) => (
-    <form className="flex flex-1 gap-2" onSubmit={(e) => { e.preventDefault(); saveName(it); }}>
+    <form aria-label={`Renomear ${it.nome}`} className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); saveName(it); }}>
       <input autoFocus value={editNome} onChange={(e) => setEditNome(e.target.value)} aria-label={`Novo nome de ${it.nome}`}
-        className="min-w-0 flex-1 rounded-lg border border-black/10 px-3 py-1.5 outline-none focus:border-brand" />
+        className="w-0 min-w-0 flex-[1_1_8rem] rounded-lg border border-black/10 px-3 py-1.5 outline-none focus:border-brand" />
       <Button type="submit" variant="primary" className="px-3 py-1 text-sm">Salvar</Button>
       <Button type="button" variant="ghost" className="px-3 py-1 text-sm" onClick={() => setEditId(null)}>Cancelar</Button>
     </form>
@@ -161,26 +169,28 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
   );
 
   return (
-    <div className="flex flex-col rounded-card border border-black/10 bg-white p-5">
+    <div className="flex min-w-0 flex-col rounded-card border border-black/10 bg-white p-5">
+      {exc.janela}
       <h3 className="font-extrabold">{title}</h3>
       <p className="mb-4 mt-1 text-xs text-muted">Desativar esconde do menu da loja, mas não tira os produtos da vitrine. Para isso, desative os produtos.</p>
-      <form onSubmit={create} className="mb-3 flex gap-2">
+      {/* No celular quebra a linha: campo, "Dentro de" e "Adicionar" descem em vez de alargar a página. */}
+      <form onSubmit={create} aria-label={`Adicionar em ${title}`} className="mb-3 flex flex-wrap gap-2">
         <input value={novo} onChange={(e) => setNovo(e.target.value)} aria-label={`Nova ${title === 'Marcas' ? 'marca' : idPai ? 'subcategoria' : 'categoria'}`}
           placeholder={`Nova ${title === 'Marcas' ? 'marca' : idPai ? 'subcategoria' : 'categoria'}`}
-          className={`min-w-0 flex-1 rounded-control border border-black/10 px-4 py-2 outline-none focus:border-brand ${foco}`} />
+          className={`min-h-11 w-0 min-w-0 flex-[1_1_10rem] rounded-control border border-black/10 px-4 py-2 outline-none focus:border-brand md:min-h-0 ${foco}`} />
         {hierarquica && (
           <select value={idPai} onChange={(e) => setIdPai(e.target.value)} aria-label="Dentro de qual categoria principal"
-            className={`max-w-40 rounded-control border border-black/10 bg-white px-3 py-2 text-sm ${foco}`}>
+            className={`min-h-11 min-w-0 max-w-full flex-[1_1_8rem] rounded-control border border-black/10 bg-white px-3 py-2 text-sm sm:max-w-40 md:min-h-0 ${foco}`}>
             <option value="">Principal</option>
             {principais.map((p) => <option key={p.id} value={p.id}>em {p.nome}</option>)}
           </select>
         )}
-        <Button type="submit" variant="primary" className={`px-4 py-2 text-sm ${foco}`}>Adicionar</Button>
+        <Button type="submit" variant="primary" className={`min-h-11 shrink-0 px-4 py-2 text-sm md:min-h-0 ${foco}`}>Adicionar</Button>
       </form>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label={hierarquica ? 'Buscar categoria' : 'Buscar marca'}
           placeholder={hierarquica ? 'Buscar categoria' : 'Buscar marca'}
-          className={`min-w-0 flex-1 rounded-control border border-black/10 px-4 py-1.5 text-sm outline-none focus:border-brand ${foco}`} />
+          className={`w-0 min-w-0 flex-[1_1_10rem] rounded-control border border-black/10 px-4 py-1.5 text-sm outline-none focus:border-brand ${foco}`} />
         {hierarquica && comFilhas.length > 0 && (
           <div className="flex items-center gap-2 text-xs font-medium text-brand">
             <button type="button" onClick={() => setAbertas(new Set(comFilhas))} className={`hover:underline ${foco}`}>Expandir tudo</button>

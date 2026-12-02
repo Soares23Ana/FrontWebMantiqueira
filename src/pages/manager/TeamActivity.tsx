@@ -31,6 +31,7 @@ const MAX_TEXTO = 80;
 const ENTIDADES: { value: string; label: string }[] = [
   { value: 'produto', label: 'Produto' },
   { value: 'cliente', label: 'Cliente' },
+  { value: 'nota_cliente', label: 'Nota do cliente' },
   { value: 'pedido', label: 'Pedido' },
   { value: 'banner', label: 'Banner' },
   { value: 'popup', label: 'Pop-up' },
@@ -46,6 +47,9 @@ const ACOES: Record<string, string> = {
   'produto.ativar': 'Produto ativado',
   'produto.desativar': 'Produto desativado',
   'produto.estoque': 'Estoque ajustado',
+  'produto.excluir_definitivo': 'Produto excluído definitivamente',
+  'produto.excluir_foto': 'Foto do produto excluída',
+  'nota_cliente.excluir': 'Nota do cliente excluída',
   'cliente.editar': 'Cliente editado',
   'cliente.bloquear': 'Cliente bloqueado',
   'cliente.desbloquear': 'Cliente desbloqueado',

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,9 +8,10 @@ vi.mock('../../api/client', async (importOriginal) => {
   return { ...real, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() } };
 });
 
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import { PADRAO_ABERTURA, PADRAO_BENEFICIOS, PADRAO_FAIXA } from '../../data/paginaInicial';
 import CmsPaginaInicial from './CmsPaginaInicial';
+import { confirmarComSenha, SENHA_TESTE } from '../../test/exclusao';
 
 let blocos: { chave: string; ativo: boolean; conteudo: unknown }[] = [];
 
@@ -87,12 +88,14 @@ describe('Conteúdo > Página inicial', () => {
     expect(api.put).not.toHaveBeenCalled();
   });
 
-  it('"Restaurar padrão" pede confirmação, apaga o bloco (DELETE) e limpa os campos', async () => {
+  it('"Restaurar padrão" de seção personalizada pede a senha, apaga o bloco (DELETE com senha) e limpa os campos', async () => {
     blocos = [{ chave: 'home.faixa', ativo: true, conteudo: { titulo: 'Ofertas da semana', imagens: [] } }];
     abrir();
     const form = await screen.findByRole('form', { name: /Faixa/ });
     await userEvent.click(within(form).getByRole('button', { name: 'Restaurar padrão' }));
-    await vi.waitFor(() => expect(api.del).toHaveBeenCalledWith('/cms/blocos/home.faixa'));
+    await confirmarComSenha();
+    await vi.waitFor(() => expect(api.del).toHaveBeenCalledWith('/cms/blocos/home.faixa', { senha_confirmacao: SENHA_TESTE }));
+    await vi.waitFor(() => expect(within(secao(/Faixa/)).getByLabelText('Título')).toHaveValue(''));
     expect(within(secao(/Faixa/)).getByLabelText('Título')).toHaveValue('');
   });
 
@@ -162,7 +165,7 @@ describe('Conteúdo > Página inicial > Painéis de marca', () => {
     const risque = within(form).getAllByRole('listitem')[1];
     await userEvent.click(within(risque).getByRole('button', { name: 'Editar' }));
     const cores = within(form).getByRole('radiogroup', { name: 'Cor do painel de Risqué' });
-    expect(within(cores).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Azul escuro', 'Azul', 'Vermelho', 'Verde', 'Roxo', 'Grafite']);
+    expect(within(cores).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Azul escuro', 'Azul', 'Vermelho', 'Verde', 'Roxo', 'Grafite', 'Outra cor']);
     await userEvent.click(within(cores).getByRole('radio', { name: 'Verde' }));
     expect(screen.getByLabelText('Prévia do painel Risqué')).toHaveClass('painel-verde');
     await userEvent.type(within(form).getByLabelText('Texto do painel de Risqué'), 'Cores novas');
@@ -173,6 +176,126 @@ describe('Conteúdo > Página inicial > Painéis de marca', () => {
     expect(corpo.conteudo.itens.map((i) => i.marca_slug)).toEqual(['kimberly-clark', 'risque', 'bic', 'baruel', 'granado', 'colgate-palmolive']);
     expect(corpo.conteudo.itens[1]).toEqual({ marca_slug: 'risque', texto: 'Cores novas', cor: 'verde', imagem: null, ativo: true });
     expect(corpo.conteudo.itens[2]).toMatchObject({ marca_slug: 'bic', ativo: false, texto: null, cor: 'azul' });
+  });
+
+  const abrirCores = async (nome = 'Risqué') => {
+    abrir();
+    const form = await secaoMarcas();
+    const item = within(form).getAllByRole('listitem').find((li) => within(li).queryByText(nome))!;
+    await userEvent.click(within(item).getByRole('button', { name: 'Editar' }));
+    return { form, cores: within(form).getByRole('radiogroup', { name: `Cor do painel de ${nome}` }) };
+  };
+  const enviado = async (form: HTMLElement, slug = 'risque') => {
+    await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
+    const corpo = vi.mocked(api.put).mock.calls[0][1] as { conteudo: { itens: { marca_slug: string; cor: string }[] } };
+    return corpo.conteudo.itens.find((i) => i.marca_slug === slug)!.cor;
+  };
+
+  it('cor livre: "Outra cor" abre o seletor nativo e o campo #RRGGBB; envia o código em minúsculas e a prévia muda na hora', async () => {
+    const { form, cores } = await abrirCores();
+    await userEvent.click(within(cores).getByRole('radio', { name: 'Outra cor' }));
+    expect(within(form).getByLabelText('Escolher outra cor para Risqué')).toHaveAttribute('type', 'color');
+    const campo = within(form).getByLabelText(/Código da cor de Risqué/);
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '#1A7F8E');
+    expect(within(cores).getByRole('radio', { name: 'Outra cor' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(cores).getByRole('radio', { name: 'Verde' })).toHaveAttribute('aria-checked', 'false');
+    const previa = screen.getByLabelText('Prévia do painel Risqué');
+    expect(previa).toHaveClass('painel-livre');
+    expect(previa.style.getPropertyValue('--painel-cor')).toBe('#1a7f8e');
+    expect(previa).toHaveAttribute('data-texto', 'claro');
+    // O seletor nativo também muda a cor.
+    fireEvent.change(within(form).getByLabelText('Escolher outra cor para Risqué'), { target: { value: '#0f3d5c' } });
+    expect(campo).toHaveValue('#0F3D5C');
+    expect(await enviado(form)).toBe('#0f3d5c');
+  });
+
+  it('código inválido mostra o erro na hora e não troca a cor; uma das 6 cores digitada vai com o nome antigo', async () => {
+    const { form, cores } = await abrirCores();
+    await userEvent.click(within(cores).getByRole('radio', { name: 'Outra cor' }));
+    const campo = within(form).getByLabelText(/Código da cor de Risqué/);
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '#12G');
+    expect(within(form).getByRole('alert')).toHaveTextContent('Use o formato #RRGGBB, por exemplo #1F5C3A.');
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Prévia do painel Risqué')).not.toHaveClass('painel-livre');
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '1F5C3A'); // a amostra do Verde, sem o #
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(cores).getByRole('radio', { name: 'Verde' })).toHaveAttribute('aria-checked', 'true');
+    expect(await enviado(form)).toBe('verde');
+  });
+
+  it('as 6 cores antigas continuam indo pelo nome', async () => {
+    const { form, cores } = await abrirCores();
+    for (const nome of ['Azul escuro', 'Azul', 'Vermelho', 'Verde', 'Roxo', 'Grafite']) {
+      await userEvent.click(within(cores).getByRole('radio', { name: nome }));
+      expect(within(cores).getByRole('radio', { name: nome })).toHaveAttribute('aria-checked', 'true');
+    }
+    expect(screen.getByLabelText('Prévia do painel Risqué')).toHaveClass('painel-grafite');
+    expect(await enviado(form)).toBe('grafite');
+  });
+
+  it('painel com cor clara: texto escuro na prévia; cor sem contraste bom mostra o aviso, sem bloquear o salvar', async () => {
+    const { form, cores } = await abrirCores();
+    await userEvent.click(within(cores).getByRole('radio', { name: 'Outra cor' }));
+    const campo = within(form).getByLabelText(/Código da cor de Risqué/);
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '#F5D000');
+    const previa = screen.getByLabelText('Prévia do painel Risqué');
+    expect(previa).toHaveAttribute('data-texto', 'escuro');
+    expect(previa.style.color).toBe('rgb(20, 26, 63)');
+    expect(within(form).queryByRole('status')).not.toBeInTheDocument();
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '#777777');
+    expect(within(form).getByRole('status')).toHaveTextContent('Com esta cor o texto do painel fica difícil de ler.');
+    expect(await enviado(form)).toBe('#777777');
+  });
+
+  it('cor recusada pelo back (400 ou 422) mostra a mensagem dele no seletor de cor do painel certo', async () => {
+    for (const status of [400, 422]) {
+      vi.mocked(api.put).mockReset().mockRejectedValueOnce(new ApiError(status, 'cor deve ser um dos nomes da lista ou um código #RRGGBB', 'VALIDACAO',
+        [{ campo: 'conteudo.itens[1].cor', mensagem: 'cor deve ser um dos nomes da lista ou um código #RRGGBB' }]));
+      const { unmount } = render(<MemoryRouter><CmsPaginaInicial /></MemoryRouter>);
+      const form = await secaoMarcas();
+      await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+      // itens[1] é o segundo painel da lista (Kimberly-Clark): ele abre com o erro embaixo das cores.
+      const cores = await within(form).findByRole('radiogroup', { name: 'Cor do painel de Kimberly-Clark' });
+      expect(cores.parentElement).toHaveTextContent('cor deve ser um dos nomes da lista ou um código #RRGGBB');
+      expect(within(form).getByText('Confira a cor destacada.')).toBeInTheDocument();
+      // Trocar a cor tira o erro.
+      await userEvent.click(within(cores).getByRole('radio', { name: 'Roxo' }));
+      expect(cores.parentElement).not.toHaveTextContent('cor deve ser um dos nomes da lista');
+      unmount();
+    }
+  });
+
+  it('outro erro de validação (sem campo de cor) mostra a mensagem do back na seção', async () => {
+    vi.mocked(api.put).mockReset().mockRejectedValueOnce(new ApiError(422, 'Marca inexistente ou repetida.', 'VALIDACAO', [{ campo: 'conteudo.itens[0].marca_slug', mensagem: 'Marca inexistente ou repetida.' }]));
+    abrir();
+    const form = await secaoMarcas();
+    await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }));
+    expect(await within(form).findByText('Marca inexistente ou repetida.')).toBeInTheDocument();
+  });
+
+  it('painel fechado: o nome da marca tem espaço garantido (base 7rem, reticências e dica com o nome inteiro)', async () => {
+    abrir();
+    const form = await secaoMarcas();
+    const nome = within(within(form).getAllByRole('listitem')[0]).getByText('Risqué');
+    expect(nome).toHaveClass('flex-[1_1_7rem]', 'truncate', 'min-w-0');
+    expect(nome).not.toHaveClass('flex-1');
+    expect(nome).toHaveAttribute('title', 'Risqué');
+  });
+
+  it('cor livre que vem do back (maiúsculas) abre marcada em "Outra cor", com o código no campo', async () => {
+    blocos = [{ chave: 'home.marcas', ativo: true, conteudo: { itens: [
+      { marca_slug: 'risque', texto: null, cor: '#1A7F8E', imagem: null, ativo: true, marca: { id_marca: 1, nome: 'Risqué', slug: 'risque' } },
+    ] } }];
+    const { form, cores } = await abrirCores();
+    expect(within(cores).getByRole('radio', { name: 'Outra cor' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(form).getByLabelText(/Código da cor de Risqué/)).toHaveValue('#1A7F8E');
+    expect(await enviado(form)).toBe('#1a7f8e');
   });
 
   it('foto de um produto da marca; "Restaurar padrão deste painel" volta texto, cor e foto', async () => {

@@ -10,6 +10,7 @@ import SearchBox from '../../../components/manager/SearchBox';
 import ToggleSalvando, { IndicadorAcao } from '../../../components/manager/ToggleSalvando';
 import { ErrorState, FormError, Loading } from '../../../components/State';
 import { useToast } from '../../../context/ToastContext';
+import { useExclusao } from '../../../components/manager/ConfirmarExclusao';
 import { useAcao } from '../../../hooks/useAcao';
 import { useApi, useDebounced } from '../../../hooks/useApi';
 import { formatDateTime } from '../../../utils/format';
@@ -92,6 +93,7 @@ const rotuloCategoria = (m: Pick<MapaCategoriaErp, 'categoria' | 'subcategoria'>
 
 function MapaCategorias({ onMudou }: { onMudou?: () => void }) {
   const toast = useToast();
+  const exc = useExclusao();
   const acao = useAcao();
   const [busca, setBusca] = useState('');
   const [page, setPage] = useState(1);
@@ -130,20 +132,18 @@ function MapaCategorias({ onMudou }: { onMudou?: () => void }) {
       depois: () => { setAlterados((s) => { const n = new Set(s); n.delete(m.id); return n; }); mapeados.reload(); },
     });
   };
-  const excluir = async (m: MapaCategoriaErp) => {
-    if (!confirm(`Excluir a tradução de “${m.nome_erp}”? Os produtos continuam com a categoria que já têm.`)) return;
-    try {
-      await api.del(`/mapas/categorias-erp/${m.id}`);
-      toast('Tradução excluída.');
-      recarregar();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const excluir = (m: MapaCategoriaErp) => exc.pedir({
+    alvo: `Tradução de “${m.nome_erp}”`,
+    descricao: 'Os produtos continuam com a categoria que já têm.',
+    excluir: (corpo) => api.del(`/mapas/categorias-erp/${m.id}`, corpo),
+    sucesso: 'Tradução excluída.',
+    depois: recarregar,
+  });
   const nPend = pendentes.data?.paginacao.total ?? 0;
 
   return (
     <div className="space-y-4">
+      {exc.janela}
       <section aria-labelledby="cat-pendentes" className="space-y-3">
         <h3 id="cat-pendentes" className="font-extrabold">Sem lugar no site ({nPend.toLocaleString('pt-BR')})</h3>
         {pendentes.error ? <ErrorState error={pendentes.error} onRetry={pendentes.reload} className="py-6" />
@@ -166,7 +166,7 @@ function MapaCategorias({ onMudou }: { onMudou?: () => void }) {
                     <IndicadorAcao estado={acao.estado(`cat-${m.id}`)} />
                   </div>
                   <div className="justify-self-end">
-                    <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }]} />
+                    {exc.pode && <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }]} />}
                   </div>
                 </li>
               ))}
@@ -208,7 +208,7 @@ function MapaCategorias({ onMudou }: { onMudou?: () => void }) {
                     <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[
                       { rotulo: 'Editar', onSelect: () => setEditando(m.id) },
                       ...(alterados.has(m.id) && m.id_categoria ? [{ rotulo: 'Aplicar aos produtos sem categoria', onSelect: () => aplicar(m) }] : []),
-                      { rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) },
+                      ...(exc.pode ? [{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }] : []),
                     ]} />
                   </span>
                 </td>
@@ -297,6 +297,7 @@ const NOVA_MARCA = '__nova__';
 
 function MapaFabricantes() {
   const toast = useToast();
+  const exc = useExclusao();
   const acao = useAcao();
   const [busca, setBusca] = useState('');
   const [page, setPage] = useState(1);
@@ -333,20 +334,18 @@ function MapaFabricantes() {
       depois: () => { setAlterados((s) => { const n = new Set(s); n.delete(m.id); return n; }); mapeados.reload(); },
     });
   };
-  const excluir = async (m: MapaFabricante) => {
-    if (!confirm(`Excluir a tradução de “${m.nome_erp}”? Os produtos continuam com a marca que já têm.`)) return;
-    try {
-      await api.del(`/mapas/fabricantes/${m.id}`);
-      toast('Tradução excluída.');
-      recarregar();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const excluir = (m: MapaFabricante) => exc.pedir({
+    alvo: `Tradução de “${m.nome_erp}”`,
+    descricao: 'Os produtos continuam com a marca que já têm.',
+    excluir: (corpo) => api.del(`/mapas/fabricantes/${m.id}`, corpo),
+    sucesso: 'Tradução excluída.',
+    depois: recarregar,
+  });
   const nPend = pendentes.data?.paginacao.total ?? 0;
 
   return (
     <div className="space-y-4">
+      {exc.janela}
       <section aria-labelledby="fab-pendentes" className="space-y-3">
         <h3 id="fab-pendentes" className="font-extrabold">Sem marca no site ({nPend.toLocaleString('pt-BR')})</h3>
         {pendentes.error ? <ErrorState error={pendentes.error} onRetry={pendentes.reload} className="py-6" />
@@ -371,7 +370,7 @@ function MapaFabricantes() {
                     <IndicadorAcao estado={acao.estado(`fab-${m.id}`)} />
                   </label>
                   <div className="justify-self-end">
-                    <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }]} />
+                    {exc.pode && <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }]} />}
                   </div>
                 </li>
               ))}
@@ -413,7 +412,7 @@ function MapaFabricantes() {
                     <MenuLinha rotulo={`Ações de ${m.nome_erp}`} itens={[
                       { rotulo: 'Editar', onSelect: () => setEditando(m.id) },
                       ...(alterados.has(m.id) && m.id_marca ? [{ rotulo: 'Aplicar aos produtos', onSelect: () => aplicar(m) }] : []),
-                      { rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) },
+                      ...(exc.pode ? [{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(m) }] : []),
                     ] satisfies ItemMenuLinha[]} />
                   </span>
                 </td>
@@ -506,6 +505,7 @@ const idDaResposta = (r: unknown): number | null => {
 // Mudou ou ligou uma regra sem aplicar? Só essa linha mostra "Aplicar aos produtos".
 function MapaMarcasPalavra() {
   const toast = useToast();
+  const exc = useExclusao();
   const acao = useAcao();
   const [busca, setBusca] = useState('');
   const [page, setPage] = useState(1);
@@ -538,21 +538,18 @@ function MapaMarcasPalavra() {
       depois: () => marcar(r.id, false),
     });
   };
-  const excluir = async (r: MarcaPorPalavra) => {
-    if (!confirm(`Excluir a regra “${r.palavra}”? Os produtos continuam com a marca que já têm.`)) return;
-    try {
-      await api.del(`/mapas/marcas-nome/${r.id}`);
-      toast('Regra excluída.');
-      marcar(r.id, false);
-      lista.reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const excluir = (r: MarcaPorPalavra) => exc.pedir({
+    alvo: `Regra “${r.palavra}”`,
+    descricao: 'Os produtos continuam com a marca que já têm.',
+    excluir: (corpo) => api.del(`/mapas/marcas-nome/${r.id}`, corpo),
+    sucesso: 'Regra excluída.',
+    depois: () => { marcar(r.id, false); lista.reload(); },
+  });
   const salvo = (id: number | null) => { setEditando(null); if (id) marcar(id, true); lista.reload(); };
 
   return (
     <div className="space-y-4">
+      {exc.janela}
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={busca} onChange={(v) => { setBusca(v); setPage(1); }} placeholder="Buscar palavra..." />
         <Button variant="primary" className="px-4 py-2 text-sm" onClick={() => setEditando(editando === 'novo' ? null : 'novo')}>Nova regra</Button>
@@ -586,7 +583,7 @@ function MapaMarcasPalavra() {
                   )}
                   <MenuLinha rotulo={`Ações da regra ${r.palavra}`} itens={[
                     { rotulo: 'Editar', onSelect: () => setEditando(r.id) },
-                    { rotulo: 'Excluir', perigo: true, onSelect: () => excluir(r) },
+                    ...(exc.pode ? [{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(r) }] : []),
                   ]} />
                 </span>
               </td>
@@ -661,6 +658,7 @@ const TIPOS = Object.keys(TIPO_ABREVIACAO) as TipoAbreviacao[];
 
 function MapaAbreviacoes() {
   const toast = useToast();
+  const exc = useExclusao();
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<TipoAbreviacao | ''>('');
   const [page, setPage] = useState(1);
@@ -671,19 +669,16 @@ function MapaAbreviacoes() {
     () => api.get<{ itens: Abreviacao[]; paginacao: Paginacao }>('/mapas/abreviacoes', { tipo, busca: termo, pagina: page, limite: pageSize }),
     [tipo, termo, page, pageSize],
   );
-  const excluir = async (a: Abreviacao) => {
-    if (!confirm(`Excluir a abreviação “${a.palavra}”?`)) return;
-    try {
-      await api.del(`/mapas/abreviacoes/${a.id}`);
-      toast('Abreviação excluída.');
-      lista.reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const excluir = (a: Abreviacao) => exc.pedir({
+    alvo: `Abreviação “${a.palavra}”`,
+    excluir: (corpo) => api.del(`/mapas/abreviacoes/${a.id}`, corpo),
+    sucesso: 'Abreviação excluída.',
+    depois: lista.reload,
+  });
   const salvo = () => { setEditando(null); lista.reload(); };
   return (
     <div className="space-y-4">
+      {exc.janela}
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={busca} onChange={(v) => { setBusca(v); setPage(1); }} placeholder="Buscar abreviação..." />
         <select value={tipo} onChange={(e) => { setTipo(e.target.value as TipoAbreviacao | ''); setPage(1); }} aria-label="Tipo"
@@ -709,7 +704,7 @@ function MapaAbreviacoes() {
               <td className="px-4 py-1 text-right">
                 <MenuLinha rotulo={`Ações da abreviação ${a.palavra}`} itens={[
                   { rotulo: 'Editar', onSelect: () => setEditando(a.id) },
-                  { rotulo: 'Excluir', perigo: true, onSelect: () => excluir(a) },
+                  ...(exc.pode ? [{ rotulo: 'Excluir', perigo: true, onSelect: () => excluir(a) }] : []),
                 ]} />
               </td>
             </tr>

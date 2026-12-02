@@ -7,7 +7,7 @@ vi.mock('../../api/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api/client')>();
   return { ...real, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() } };
 });
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { nome: 'Ana', pode_gerenciar_equipe: false }, logout: vi.fn() }) }));
+vi.mock('../../context/AuthContext', () => ({ useUsuarioOpcional: () => undefined, useAuth: () => ({ user: { nome: 'Ana', pode_gerenciar_equipe: false }, logout: vi.fn() }) }));
 vi.mock('../../components/ThemeToggle', () => ({ default: () => null }));
 
 import { api, ApiError } from '../../api/client';

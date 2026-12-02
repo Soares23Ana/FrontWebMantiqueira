@@ -70,12 +70,24 @@ describe('Atividade da equipe', () => {
     expect(screen.getByLabelText('Tipo de item')).toHaveValue('');
   });
 
-  it('os nove valores do filtro são os que o back grava em `entidade`', async () => {
+  it('as exclusões novas aparecem com nome amigável (produto de vez, foto do produto, nota do cliente)', async () => {
+    resposta = () => new Response(JSON.stringify({ registros: [
+      { id_auditoria: 11, usuario: { id_usuario: 1, nome: 'Ana Gestora' }, acao: 'produto.excluir_definitivo', entidade: 'produto', id_entidade: 15, resumo: null, criado_em: '2026-12-02T10:00:00.000Z' },
+      { id_auditoria: 12, usuario: { id_usuario: 1, nome: 'Ana Gestora' }, acao: 'produto.excluir_foto', entidade: 'produto', id_entidade: 16, resumo: null, criado_em: '2026-12-02T10:01:00.000Z' },
+      { id_auditoria: 13, usuario: { id_usuario: 1, nome: 'Ana Gestora' }, acao: 'nota_cliente.excluir', entidade: 'nota_cliente', id_entidade: 3, resumo: null, criado_em: '2026-12-02T10:02:00.000Z' },
+    ], paginacao: PAG(3) }), { status: 200 });
+    render(<TeamActivity />);
+    expect(await screen.findByText('Produto excluído definitivamente')).toBeInTheDocument();
+    expect(screen.getByText('Foto do produto excluída')).toBeInTheDocument();
+    expect(screen.getByText('Nota do cliente excluída')).toBeInTheDocument();
+    expect(screen.queryByText(/excluir_definitivo|excluir_foto|nota_cliente\.excluir/)).not.toBeInTheDocument();
+  });
+
+  it('os valores do filtro são os que o back grava em `entidade`', async () => {
     render(<TeamActivity />);
     await screen.findByText('Produto editado');
     const valores = within(screen.getByLabelText('Tipo de item')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value).filter(Boolean);
-    expect(valores).toEqual(['produto', 'cliente', 'pedido', 'banner', 'popup', 'bloco_cms', 'campanha', 'configuracao', 'usuario']);
-    expect([...valores].sort()).toEqual(['banner', 'bloco_cms', 'campanha', 'cliente', 'configuracao', 'pedido', 'popup', 'produto', 'usuario']);
+    expect(valores).toEqual(['produto', 'cliente', 'nota_cliente', 'pedido', 'banner', 'popup', 'bloco_cms', 'campanha', 'configuracao', 'usuario']);
   });
 
   it('"Equipe" envia entidade=usuario e "Bloco de conteúdo" envia entidade=bloco_cms', async () => {

@@ -6,7 +6,8 @@ vi.mock('../../api/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api/client')>();
   return { ...real, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() } };
 });
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 1, nome: 'Ana Gestora', tipo: 'equipe', pode_gerenciar_equipe: true } }) }));
+const sessao = vi.hoisted(() => ({ gerencia: true }));
+vi.mock('../../context/AuthContext', () => ({ useUsuarioOpcional: () => undefined, useAuth: () => ({ user: { id: 1, nome: 'Ana Gestora', tipo: 'equipe', pode_gerenciar_equipe: sessao.gerencia } }) }));
 
 import { api } from '../../api/client';
 import Team from './Team';
@@ -17,6 +18,7 @@ const OUTRO = { ...base, id_usuario: 2, nome: 'Bruno Estoque', email: 'bruno@x.c
 const INATIVO = { ...base, id_usuario: 3, nome: 'Carla Antiga', email: 'carla@x.com', telefone: null, ativo: false };
 
 beforeEach(() => {
+  sessao.gerencia = true;
   vi.mocked(api.get).mockReset().mockResolvedValue({ usuarios: [EU, OUTRO, INATIVO], paginacao: { total: 3, pagina: 1, limite: 100, total_paginas: 1 } });
   vi.mocked(api.post).mockReset();
 });
@@ -88,5 +90,44 @@ describe('Equipe: redefinição de senha por link', () => {
     expect(within(janela).queryByText('recomendado')).not.toBeInTheDocument();
     expect(within(janela).queryByRole('button', { name: /Gerar link/ })).not.toBeInTheDocument();
     expect(within(janela).queryByText(/Minha conta|Reative/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Equipe: permissão "Pode excluir"', () => {
+  beforeEach(() => {
+    vi.mocked(api.patch).mockReset().mockResolvedValue({ mensagem: 'ok' });
+    vi.mocked(api.get).mockResolvedValue({ usuarios: [EU, { ...OUTRO, pode_excluir: false }, INATIVO], paginacao: { total: 3, pagina: 1, limite: 100, total_paginas: 1 } });
+  });
+
+  it('quem gerencia a equipe vê a coluna ao lado de "Gerencia a equipe" e liga com PATCH { pode_excluir }', async () => {
+    render(<Team />);
+    const cabecalhos = (await screen.findAllByRole('columnheader')).map((c) => c.textContent);
+    expect(cabecalhos.indexOf('Pode excluir')).toBe(cabecalhos.indexOf('Gerencia a equipe') + 1);
+    const chave = await screen.findByRole('switch', { name: 'Bruno Estoque pode excluir' });
+    expect(chave).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(chave);
+    expect(api.patch).toHaveBeenCalledWith('/admin/usuarios/2', { pode_excluir: true });
+    await vi.waitFor(() => expect(screen.getByRole('switch', { name: 'Bruno Estoque pode excluir' })).toHaveAttribute('aria-checked', 'true'));
+  });
+
+  it('na edição, quem gerencia a equipe também marca "Pode excluir" e ele vai no PATCH', async () => {
+    const janela = await abrirEdicao('Bruno Estoque');
+    await userEvent.click(within(janela).getByRole('switch', { name: 'Pode excluir' }));
+    await userEvent.click(within(janela).getByRole('button', { name: 'Salvar' }));
+    expect(api.patch).toHaveBeenCalledWith('/admin/usuarios/2', expect.objectContaining({ pode_excluir: true }));
+  });
+
+  it('quem não gerencia a equipe não vê nem edita "Pode excluir"', async () => {
+    sessao.gerencia = false;
+    render(<Team />);
+    await screen.findByText('Bruno Estoque');
+    expect(screen.queryByRole('columnheader', { name: 'Pode excluir' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /pode excluir/ })).not.toBeInTheDocument();
+    const linha = screen.getByText('Bruno Estoque').closest('tr') as HTMLElement;
+    await userEvent.click(within(linha).getByRole('button', { name: 'Editar Bruno Estoque' }));
+    const janela = screen.getByRole('dialog', { name: 'Editar usuário' });
+    expect(within(janela).queryByRole('switch', { name: 'Pode excluir' })).not.toBeInTheDocument();
+    await userEvent.click(within(janela).getByRole('button', { name: 'Salvar' }));
+    expect(vi.mocked(api.patch).mock.calls[0][1]).not.toHaveProperty('pode_excluir');
   });
 });

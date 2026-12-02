@@ -9,6 +9,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 
 import { api } from '../../api/client';
 import Taxonomies from './Taxonomies';
+import { confirmarComSenha, SENHA_TESTE } from '../../test/exclusao';
 
 const cat = (id: number, nome: string, slug: string, id_pai: number | null, total = 0, ativo = true) => ({ id_categoria: id, nome, slug, id_pai, total_produtos: total, ativo });
 const CATEGORIAS = [
@@ -164,21 +165,22 @@ describe('Categorias e marcas: ações', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Excluir Bem-estar e saúde' })); // 12 produtos diretos
     expect(confirmar).not.toHaveBeenCalled();
     expect(api.del).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Excluir Bebidas' })); // vazia e sem subcategorias: exclui
-    expect(confirmar).toHaveBeenCalledWith('Excluir “Bebidas”?');
-    expect(api.del).toHaveBeenCalledWith('/categorias/6');
+    await confirmarComSenha();
+    expect(api.del).toHaveBeenCalledWith('/categorias/6', { senha_confirmacao: SENHA_TESTE });
   });
 
-  it('excluir pede confirmação e só chama a API se confirmar', async () => {
-    const confirmar = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    vi.stubGlobal('confirm', confirmar);
+  it('excluir pede a senha e só chama a API depois de confirmar', async () => {
     render(<Taxonomies />);
     await screen.findByText('Marca Beta');
     await userEvent.click(screen.getByRole('button', { name: 'Excluir Marca Beta' }));
-    expect(confirmar).toHaveBeenCalledWith('Excluir “Marca Beta”?');
+    const janela = await screen.findByRole('dialog', { name: 'Digite a sua senha para excluir' });
+    await userEvent.click(within(janela).getByRole('button', { name: 'Cancelar' }));
     expect(api.del).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Excluir Marca Beta' }));
-    expect(api.del).toHaveBeenCalledWith('/marcas/2');
+    await confirmarComSenha();
+    expect(api.del).toHaveBeenCalledWith('/marcas/2', { senha_confirmacao: SENHA_TESTE });
   });
 
   it('adicionar categoria e marca chamam as mesmas APIs de antes', async () => {
@@ -199,5 +201,38 @@ describe('Categorias e marcas: ações', () => {
     await userEvent.type(within(marcas).getByPlaceholderText('Nova marca'), 'Marca Gama');
     await userEvent.click(within(marcas).getByRole('button', { name: 'Adicionar' }));
     expect(api.post).toHaveBeenLastCalledWith('/marcas', { nome: 'Marca Gama' });
+  });
+});
+
+describe('Categorias e marcas no celular (375 px)', () => {
+  it('os formulários de adicionar quebram a linha em vez de alargar a página', async () => {
+    render(<Taxonomies />);
+    await screen.findByText('Marca Beta');
+    const lista = screen.getByText('Marca Beta').closest('.grid') as HTMLElement;
+    expect(lista).toHaveClass('grid-cols-[minmax(0,1fr)]', 'xl:grid-cols-2');
+    for (const nome of ['Adicionar em Categorias', 'Adicionar em Marcas']) {
+      const form = screen.getByRole('form', { name: nome });
+      expect(form).toHaveClass('flex', 'flex-wrap');
+      expect(form.parentElement).toHaveClass('min-w-0');
+      const campo = within(form).getByRole('textbox');
+      expect(campo).toHaveClass('min-w-0', 'w-0', 'flex-[1_1_10rem]', 'min-h-11');
+      expect(campo).not.toHaveClass('flex-1');
+      expect(within(form).getByRole('button', { name: 'Adicionar' })).toHaveClass('shrink-0', 'min-h-11');
+    }
+    const dentro = within(screen.getByRole('form', { name: 'Adicionar em Categorias' })).getByRole('combobox');
+    expect(dentro).toHaveClass('min-w-0', 'max-w-full', 'sm:max-w-40');
+    expect(dentro).not.toHaveClass('max-w-40');
+    for (const busca of [screen.getByRole('searchbox', { name: 'Buscar categoria' }), screen.getByRole('searchbox', { name: 'Buscar marca' })]) {
+      expect(busca).toHaveClass('min-w-0', 'w-0');
+    }
+  });
+
+  it('renomear também quebra a linha', async () => {
+    render(<Taxonomies />);
+    await screen.findByText('Marca Beta');
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Marca Beta' }));
+    const form = screen.getByRole('form', { name: 'Renomear Marca Beta' });
+    expect(form).toHaveClass('flex-wrap', 'min-w-0');
+    expect(within(form).getByRole('textbox')).toHaveClass('min-w-0', 'w-0');
   });
 });
