@@ -114,7 +114,7 @@ function linhasResumo(r: RegistroAuditoria): string[] {
 }
 
 const PAGE_SIZE_PADRAO = 20;
-const campo = 'rounded-full border border-black/10 bg-white px-3 py-2 text-sm text-ink';
+const campo = 'rounded-control border border-black/10 bg-white px-3 py-2 text-sm text-ink';
 
 // Auditoria: o que a equipe (e o sistema) fez, do mais recente para o mais antigo.
 export default function TeamActivity() {
@@ -135,7 +135,7 @@ export default function TeamActivity() {
 
   return (
     <>
-      <SectionHeader title="Atividade da equipe" subtitle="O que foi alterado no sistema, por quem e quando. Os mais recentes primeiro." />
+      <SectionHeader title="Atividade da equipe" />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted">Tipo de item
           <select value={entidade} onChange={(e) => { setEntidade(e.target.value); setPage(1); }} className={campo}>

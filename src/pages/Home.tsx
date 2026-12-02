@@ -19,12 +19,20 @@ import type { BannerPublico, Paginacao, Produto } from '../types';
 // A abertura (Hero) fica sempre no topo. Logo abaixo, o conteúdo vem do CMS: banners, campanhas ativas e aviso do topo.
 export default function Home() {
   const { user } = useAuth();
-  const { categorias, campanhas } = useStore();
+  const { campanhas } = useStore();
   const banners = useApi(() => api.get<{ banners: BannerPublico[] }>('/cms'), []);
   const destaques = useApi(
     () => api.get<{ produtos: Produto[]; paginacao: Paginacao }>('/produtos', { disponibilidade: 'em_estoque', ordenar: 'recentes', limite: 8 }),
     [user?.id],
   );
+  const isCliente = user?.tipo === 'cliente';
+  // Atalho para recompra: só para cliente logado e só aparece se ele já comprou algo.
+  const meusMaisPedidos = useApi(
+    () => api.get<{ produtos: Produto[]; paginacao: Paginacao }>('/produtos', { ordenar: 'meus_mais_pedidos', ja_comprei: true, limite: 8 }),
+    [user?.id],
+    isCliente,
+  );
+  const meus = isCliente ? meusMaisPedidos.data?.produtos ?? [] : [];
   const hasBanners = (banners.data?.banners.length ?? 0) > 0;
 
   return (
@@ -32,14 +40,30 @@ export default function Home() {
       <PopupCms />
       <Hero />
       {/* Esta seção sobe e cobre o Hero (efeito "uma seção engole a outra"); os banners do CMS abrem a seção. */}
-      <div className="relative z-10 -mt-10 rounded-t-[2.5rem] bg-surface pt-4">
+      <div className="relative z-10 -mt-10 rounded-t-section bg-surface pt-4">
         {hasBanners && <BannerCarousel banners={banners.data!.banners} />}
+        {meus.length > 0 && (
+          <section aria-labelledby="meus-mais-pedidos" className="mx-auto max-w-6xl px-5 pt-16">
+            <Reveal>
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 id="meus-mais-pedidos" className="text-3xl font-extrabold tracking-tight md:text-4xl">Seus mais pedidos</h2>
+                  <p className="text-muted">Os produtos que você mais compra, para repetir rápido.</p>
+                </div>
+                <Link to="/produtos?ja_comprei=true&ordenar=meus_mais_pedidos" className="inline-flex min-h-11 items-center font-extrabold text-brand hover:underline md:min-h-0">
+                  Ver todos
+                </Link>
+              </div>
+            </Reveal>
+            <ProductGrid products={meus} emptyMessage="" />
+          </section>
+        )}
         {campanhas.map((c) => (
           <section key={c.id_campanha} className="mx-auto max-w-6xl px-5 pt-16">
             <Reveal>
               <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  {c.selo && <span className="rounded-full bg-accent px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">{c.selo}</span>}
+                  {c.selo && <span className="rounded-pill bg-accent px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">{c.selo}</span>}
                   <h2 className="mt-3 text-3xl font-extrabold tracking-tight md:text-4xl">{c.titulo}</h2>
                   <p className="text-muted">Até {formatDate(c.fim_em)}</p>
                 </div>
@@ -53,24 +77,15 @@ export default function Home() {
 
         <section id="produtos" className="mx-auto max-w-6xl scroll-mt-32 px-5 py-20">
           <Reveal>
-            <h2 className="mb-2 text-3xl font-extrabold tracking-tight md:text-5xl">Destaques</h2>
-            <p className="mb-8 text-muted">Escolha uma categoria ou adicione ao carrinho.</p>
+            {/* Só o título: as categorias ficam na barra do topo (o único filtro da loja). */}
+            <h2 className="mb-8 text-3xl font-extrabold tracking-tight md:text-5xl">Destaques</h2>
           </Reveal>
-          <div className="mb-8 flex flex-wrap gap-2">
-            <Link to="/produtos" className="rounded-full border border-brand bg-brand px-5 py-2 font-medium text-white">Todos</Link>
-            {categorias.map((c) => (
-              <Link key={c.id_categoria} to={`/categoria/${c.slug}`}
-                className="rounded-full border border-black/10 bg-white px-5 py-2 font-medium transition hover:border-brand">
-                {c.nome}
-              </Link>
-            ))}
-          </div>
           {destaques.loading && <Loading />}
           {destaques.error && <ErrorState error={destaques.error} onRetry={destaques.reload} />}
           {destaques.data && <ProductGrid products={destaques.data.produtos} emptyMessage="Nenhum produto disponível no momento." />}
           {destaques.data && destaques.data.paginacao.total > destaques.data.produtos.length && (
             <div className="mt-10 text-center">
-              <Link to="/produtos" className="inline-block rounded-full bg-brand px-8 py-3 font-extrabold text-white hover:bg-brand-dark">
+              <Link to="/produtos" className="inline-block rounded-cta bg-brand px-8 py-3 font-extrabold text-white hover:bg-brand-dark">
                 Ver todos os {destaques.data.paginacao.total} produtos
               </Link>
             </div>

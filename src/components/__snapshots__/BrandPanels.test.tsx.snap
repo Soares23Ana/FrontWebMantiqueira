@@ -1,0 +1,102 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`TextRoll: nome sem sobra cortada e sem quebra no hífen > estrutura: cada palavra num recorte com folga para acento e perna; a cópia que entra fica fora do recorte em repouso 1`] = `
+<div>
+  <h2
+    class="group/roll"
+  >
+    <span
+      aria-label="Risqué"
+      class="inline"
+      role="img"
+    >
+      <span
+        aria-hidden="true"
+        class="relative -my-[0.18em] inline-block overflow-hidden whitespace-nowrap align-top py-[0.18em]"
+        data-recorte="true"
+      >
+        <span
+          class="block"
+        >
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0875s;"
+          >
+            R
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0525s;"
+          >
+            i
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0175s;"
+          >
+            s
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0175s;"
+          >
+            q
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0525s;"
+          >
+            u
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none group-hover/roll:-translate-y-[1.4em]"
+            style="transition-delay: 0.0875s;"
+          >
+            é
+          </span>
+        </span>
+        <span
+          class="absolute inset-0 block py-[0.18em]"
+        >
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0875s;"
+          >
+            R
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0525s;"
+          >
+            i
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0175s;"
+          >
+            s
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0175s;"
+          >
+            q
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0525s;"
+          >
+            u
+          </span>
+          <span
+            class="inline-block leading-none transition-transform duration-300 ease-in-out motion-reduce:transition-none translate-y-[1.4em] group-hover/roll:translate-y-0"
+            style="transition-delay: 0.0875s;"
+          >
+            é
+          </span>
+        </span>
+      </span>
+    </span>
+  </h2>
+</div>
+`;

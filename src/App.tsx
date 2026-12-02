@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration, useLocation } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import Footer from './components/Footer';
 import Header from './components/Header';
 import { Loading } from './components/State';
+import MobileCartBar from './components/MobileCartBar';
 import WhatsAppButton from './components/WhatsAppButton';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { NotificationsProvider } from './context/NotificationsContext';
 import { StoreProvider } from './context/StoreContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -22,10 +24,13 @@ import NotFound from './pages/NotFound';
 import ProductDetail from './pages/ProductDetail';
 import Register from './pages/Register';
 import ResetPassword from './pages/ResetPassword';
-import { managerRoutes } from './pages/manager/routes';
-import ManagerLayout from './pages/manager/ManagerLayout';
+import { managerPrintRoutes, managerRoutes } from './pages/manager/routes';
 import { track } from './utils/events';
 import type { TipoUsuario } from './types';
+
+// A área do gestor vem num arquivo separado (code splitting): a loja não baixa o painel.
+const ManagerLayout = lazy(() => import('./pages/manager/ManagerLayout'));
+const carregandoGestor = <Loading label="Carregando o painel..." className="py-32" />;
 
 function StoreLayout() {
   const location = useLocation();
@@ -38,17 +43,20 @@ function StoreLayout() {
     track({ tipo: 'visita' });
   }, []);
   return (
-    <div className="min-h-screen bg-surface font-sans text-ink">
-      <Header />
-      <main className="min-h-[70vh]">
-        <ErrorBoundary key={location.pathname}>
-          <Outlet />
-        </ErrorBoundary>
-      </main>
-      <Footer />
-      <WhatsAppButton />
-      <ScrollRestoration />
-    </div>
+    <NotificationsProvider>
+      <div className="min-h-screen bg-surface font-sans text-ink">
+        <Header />
+        <main className="min-h-[70vh]">
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+        <Footer />
+        <MobileCartBar />
+        <WhatsAppButton />
+        <ScrollRestoration />
+      </div>
+    </NotificationsProvider>
   );
 }
 
@@ -90,7 +98,10 @@ const router = createBrowserRouter([
   {
     path: '/gestor',
     element: <RequireRole role="equipe" />,
-    children: [{ element: <ManagerLayout />, children: managerRoutes }],
+    children: [
+      { element: <Suspense fallback={carregandoGestor}><ManagerLayout /></Suspense>, children: managerRoutes },
+      { element: <Suspense fallback={carregandoGestor}><Outlet /></Suspense>, children: managerPrintRoutes },
+    ],
   },
 ]);
 

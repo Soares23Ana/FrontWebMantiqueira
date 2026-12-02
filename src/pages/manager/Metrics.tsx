@@ -1,13 +1,21 @@
 import { useState } from 'react';
-import { api } from '../../api/client';
+import { api, errorMessage, fetchAllPages } from '../../api/client';
+import { MenuAcoes } from '../../components/manager/ManagerFilterBar';
 import Pagination from '../../components/manager/Pagination';
 import SectionHeader from '../../components/manager/SectionHeader';
 import StatCard from '../../components/StatCard';
 import { ErrorState, Loading } from '../../components/State';
+import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
-import { dateFromToday, formatDate, formatDateTime, formatPhone } from '../../utils/format';
-import type { Paginacao, StatusPedido } from '../../types';
-import MetricsExtra from './MetricsExtra';
+import { downloadCsv } from '../../utils/csv';
+import { formatDate, formatDateOnly, formatDateTime, formatPhone } from '../../utils/format';
+import { periodoAnterior, variacao } from '../../utils/metricas';
+import { ATALHOS_PERIODO, ROTULO_PERIODO, intervaloDoAtalho } from '../../utils/periodo';
+import type { AtalhoPeriodo } from '../../utils/periodo';
+import { plural } from '../../utils/plural';
+import { linkWhatsApp, telefoneWhats } from '../../utils/whatsapp';
+import type { Paginacao, ProdutosParados, StatusPedido } from '../../types';
+import { Bloco, CARD, CicloPedido, CliquesBannersCampanhas, FunilCompra, MaisVistos, NomeCortado, PedidosPorDia, SemDados, num } from './MetricsExtra';
 
 interface Resumo {
   periodo: { de: string; ate: string };
@@ -25,125 +33,214 @@ interface Buscas {
 interface MaisPedidos {
   produtos: { id_produto: number; sku: string; nome: string; unidades: number; pedidos: number }[];
 }
+type ClienteInativo = { id_usuario: number; nome_exibicao: string; cnpj: string | null; email: string; telefone: string | null; ultimo_pedido_em: string | null; total_pedidos: number };
 interface Inativos {
   dias: number;
-  clientes: { id_usuario: number; nome_exibicao: string; cnpj: string | null; email: string; telefone: string | null; ultimo_pedido_em: string | null; total_pedidos: number }[];
+  clientes: ClienteInativo[];
   paginacao: Paginacao;
 }
+type ProdutoParado = ProdutosParados['produtos'][number];
 
 const EVENTOS: Record<string, string> = {
   visita: 'Visitas', busca: 'Buscas', busca_sem_resultado: 'Buscas sem resultado', produto_visto: 'Produtos vistos', carrinho_adicionar: 'Adições ao carrinho',
   checkout_iniciado: 'Checkouts iniciados', pedido_concluido: 'Pedidos concluídos', banner_clique: 'Cliques em banner', campanha_clique: 'Cliques em campanha',
 };
 
-// Métricas de uso (sem dinheiro): buscas, produtos mais pedidos e clientes sem comprar.
+/**
+ * "▲ 12% vs. período anterior", em verde quando é bom e em vermelho quando é ruim (com texto, não só cor).
+ * As datas e o valor do período anterior ficam na dica (e no texto para leitores de tela).
+ */
+export function Comparacao({ atual, anterior, menorEhMelhor = false, periodo }: {
+  atual: number | undefined; anterior: number | undefined; menorEhMelhor?: boolean; periodo?: { de: string; ate: string };
+}) {
+  if (atual === undefined || anterior === undefined) return null;
+  const v = variacao(atual, anterior);
+  const bom = v.tipo === 'subiu' ? !menorEhMelhor : v.tipo === 'caiu' ? menorEhMelhor : null;
+  const cor = bom === null ? 'text-muted' : bom ? 'text-green-700' : 'text-accent';
+  const leitura = v.tipo === 'igual' ? 'igual ao período anterior'
+    : v.tipo === 'novo' ? 'no período anterior era 0'
+    : `${v.tipo === 'subiu' ? 'subiu' : 'caiu'} ${Math.abs(v.pct)}% em relação ao período anterior (${num(anterior)})`;
+  const dica = `Período anterior${periodo ? `: ${formatDateOnly(periodo.de)} a ${formatDateOnly(periodo.ate)}` : ''} · ${num(anterior)}`;
+  return (
+    <p className={`mt-1 text-xs font-extrabold ${cor}`} title={dica}>
+      <span aria-hidden="true">{v.texto}</span>
+      <span className="sr-only">{leitura}. {dica}</span>
+      <span aria-hidden="true" className="font-medium text-muted"> vs. período anterior</span>
+    </p>
+  );
+}
+
+const CHIP = 'min-h-11 rounded-pill px-4 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:min-h-9';
+const CAMPO_DATA = 'min-h-11 rounded-control border border-black/10 bg-white px-3 py-2 text-sm text-ink md:min-h-0';
+
+// Métricas de uso (sem dinheiro). Ordem: indicadores, funil, pedidos por dia, o que pede ação,
+// mais pedidos e mais vistos, e por fim banners/campanhas e a operação.
 export default function Metrics() {
-  const [de, setDe] = useState(dateFromToday(-29));
-  const [ate, setAte] = useState(dateFromToday(0));
+  const toast = useToast();
+  const [atalho, setAtalho] = useState<AtalhoPeriodo>('30d');
+  const [personalizado, setPersonalizado] = useState(() => intervaloDoAtalho('30d'));
+  const { de, ate } = atalho === 'personalizado' ? personalizado : intervaloDoAtalho(atalho);
   const periodo = { de, ate };
+  const anterior = periodoAnterior(de, ate);
+  const [diasInativos, setDiasInativos] = useState(60);
+  const [diasParados, setDiasParados] = useState(30);
+
   const resumo = useApi(() => api.get<Resumo>('/metricas/resumo', periodo), [de, ate]);
+  // Mesmo número de dias, logo antes do período escolhido: base da comparação nos indicadores.
+  const resumoAnterior = useApi(() => api.get<Resumo>('/metricas/resumo', anterior), [anterior.de, anterior.ate]);
   const buscas = useApi(() => api.get<Buscas>('/metricas/buscas', { ...periodo, limite: 10 }), [de, ate]);
   const top = useApi(() => api.get<MaisPedidos>('/metricas/produtos-mais-pedidos', { ...periodo, limite: 10 }), [de, ate]);
 
-  const card = 'rounded-2xl border border-black/10 bg-white p-5';
   const max = Math.max(1, ...(top.data?.produtos.map((p) => p.unidades) ?? [1]));
+  const r = resumo.data;
+  const a = resumoAnterior.data;
+  const sufixo = `${de}_a_${ate}`;
+
+  // Um só menu "Exportar" com as quatro listas que servem para agir (CSV com ";" para abrir certo no Excel).
+  const exportar = (fn: () => Promise<void> | void) => async () => {
+    try { await fn(); } catch (e) { toast(errorMessage(e), 'error'); }
+  };
+  const itensExportar = [
+    { rotulo: 'Clientes sem comprar', onSelect: exportar(async () => downloadCsv(`clientes-sem-comprar_${diasInativos}-dias.csv`,
+      ['Cliente', 'CNPJ', 'E-mail', 'Telefone', 'Último pedido', 'Pedidos'],
+      (await fetchAllPages<ClienteInativo>('/metricas/clientes-inativos', 'clientes', { dias: diasInativos }))
+        .map((c) => [c.nome_exibicao, c.cnpj ?? '', c.email, formatPhone(c.telefone), c.ultimo_pedido_em ? formatDate(c.ultimo_pedido_em) : 'Nunca comprou', c.total_pedidos]))) },
+    { rotulo: 'Produtos parados', onSelect: exportar(async () => downloadCsv(`produtos-parados_${diasParados}-dias.csv`,
+      ['SKU', 'Produto', 'Marca', 'Estoque', 'Último pedido'],
+      (await fetchAllPages<ProdutoParado>('/metricas/produtos-parados', 'produtos', { dias: diasParados }))
+        .map((p) => [p.sku, p.nome, p.marca ?? '', p.estoque ?? '', p.ultimo_pedido_em ? formatDate(p.ultimo_pedido_em) : 'Nunca pedido']))) },
+    { rotulo: 'Buscas sem resultado', onSelect: exportar(() => downloadCsv(`buscas-sem-resultado_${sufixo}.csv`, ['Termo', 'Vezes', 'Última vez'],
+      (buscas.data?.sem_resultado ?? []).map((b) => [b.termo, b.total, formatDateTime(b.ultima_vez)]))) },
+    { rotulo: 'Produtos mais pedidos', onSelect: exportar(() => downloadCsv(`produtos-mais-pedidos_${sufixo}.csv`, ['SKU', 'Produto', 'Unidades', 'Pedidos'],
+      (top.data?.produtos ?? []).map((p) => [p.sku, p.nome, p.unidades, p.pedidos]))) },
+  ];
 
   return (
     <>
-      <SectionHeader title="Métricas" subtitle="Como os clientes usam a loja. Nada aqui envolve valores financeiros.">
-        <label className="grid gap-1 text-xs text-muted">De
-          <input type="date" value={de} max={ate} onChange={(e) => setDe(e.target.value)} className="rounded-full border border-black/10 bg-white px-3 py-2 text-sm text-ink" />
-        </label>
-        <label className="grid gap-1 text-xs text-muted">Até
-          <input type="date" value={ate} min={de} onChange={(e) => setAte(e.target.value)} className="rounded-full border border-black/10 bg-white px-3 py-2 text-sm text-ink" />
-        </label>
+      <SectionHeader title="Métricas">
+        <MenuAcoes rotulo="Exportar" icone="download" itens={itensExportar} />
       </SectionHeader>
 
+      <div className="mb-5 flex flex-wrap items-end gap-2">
+        <div role="radiogroup" aria-label="Período" className="flex flex-wrap gap-2">
+          {ATALHOS_PERIODO.map((x) => (
+            <button key={x} type="button" role="radio" aria-checked={atalho === x} onClick={() => setAtalho(x)}
+              className={`${CHIP} ${atalho === x ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-inset ring-black/10 hover:bg-surface'}`}>
+              {ROTULO_PERIODO[x]}
+            </button>
+          ))}
+        </div>
+        {atalho === 'personalizado' && (
+          <div className="flex flex-wrap gap-2">
+            <label className="grid gap-1 text-xs text-muted">De
+              <input type="date" value={personalizado.de} max={personalizado.ate} className={CAMPO_DATA}
+                onChange={(e) => e.target.value && setPersonalizado((p) => ({ ...p, de: e.target.value }))} />
+            </label>
+            <label className="grid gap-1 text-xs text-muted">Até
+              <input type="date" value={personalizado.ate} min={personalizado.de} className={CAMPO_DATA}
+                onChange={(e) => e.target.value && setPersonalizado((p) => ({ ...p, ate: e.target.value }))} />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* 1. Indicadores com variação */}
       {resumo.error ? <ErrorState error={resumo.error} onRetry={resumo.reload} className="py-6" /> : (
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Visitantes (sessões)" value={resumo.data?.visitantes?.total_sessoes ?? '…'} icon="users"
-            hint={resumo.data?.visitantes ? `média de ${resumo.data.visitantes.media_diaria} por dia` : undefined} />
-          <StatCard label="Pedidos no período" value={resumo.data?.pedidos.total ?? '…'} icon="orders" hint={resumo.data ? `${resumo.data.pedidos.por_status.Cancelado} cancelado(s)` : undefined} />
-          <StatCard label="Unidades pedidas" value={resumo.data?.unidades_pedidas ?? '…'} icon="box" hint="Sem cancelados" />
-          <StatCard label="Clientes que compraram" value={resumo.data?.clientes_que_compraram ?? '…'} icon="users" />
-          <StatCard label="Buscas sem resultado" value={resumo.data?.eventos.busca_sem_resultado ?? '…'} icon="search" highlight
-            hint={resumo.data ? `de ${resumo.data.eventos.busca ?? 0} buscas` : undefined} />
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <StatCard label="Visitantes (sessões)" value={r ? num(r.visitantes?.total_sessoes) : '…'} icon="users"
+            extra={<Comparacao atual={r?.visitantes?.total_sessoes} anterior={a?.visitantes?.total_sessoes} periodo={anterior} />}
+            hint={r?.visitantes ? `média de ${num(r.visitantes.media_diaria)} por dia` : undefined} />
+          <StatCard label="Pedidos no período" value={r ? num(r.pedidos.total) : '…'} icon="orders"
+            extra={<Comparacao atual={r?.pedidos.total} anterior={a?.pedidos.total} periodo={anterior} />}
+            hint={r ? plural(r.pedidos.por_status.Cancelado ?? 0, 'cancelado', 'cancelados') : undefined} />
+          <StatCard label="Unidades pedidas" value={r ? num(r.unidades_pedidas) : '…'} icon="box" hint="Sem cancelados"
+            extra={<Comparacao atual={r?.unidades_pedidas} anterior={a?.unidades_pedidas} periodo={anterior} />} />
+          <StatCard label="Clientes que compraram" value={r ? num(r.clientes_que_compraram) : '…'} icon="users"
+            extra={<Comparacao atual={r?.clientes_que_compraram} anterior={a?.clientes_que_compraram} periodo={anterior} />} />
+          <StatCard label="Buscas sem resultado" value={r ? num(r.eventos.busca_sem_resultado) : '…'} icon="search" highlight
+            extra={<Comparacao atual={r?.eventos.busca_sem_resultado ?? undefined} anterior={a ? a.eventos.busca_sem_resultado ?? 0 : undefined} menorEhMelhor periodo={anterior} />}
+            hint={r ? `de ${plural(r.eventos.busca ?? 0, 'busca', 'buscas')}` : undefined} />
         </div>
       )}
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <div className={card}>
-          <h3 className="mb-3 font-extrabold">Termos mais buscados</h3>
-          {buscas.loading && <Loading className="py-6" />}
-          {buscas.error && <ErrorState error={buscas.error} onRetry={buscas.reload} className="py-6" />}
-          {buscas.data?.mais_buscadas.length === 0 && <p className="text-sm text-muted">Nenhuma busca no período.</p>}
-          <ol className="grid gap-1 text-sm">
-            {buscas.data?.mais_buscadas.map((b, i) => (
-              <li key={b.termo} className="flex items-center gap-2 rounded-lg px-2 py-1.5 odd:bg-surface">
-                <span className="w-5 text-muted">{i + 1}.</span>
-                <span className="flex-1 font-medium">{b.termo}</span>
-                {b.sem_resultado > 0 && <span className="rounded-full bg-accent/10 px-2 text-xs text-accent">{b.sem_resultado} sem resultado</span>}
-                <b>{b.total}</b>
-              </li>
+      {r && (
+        <details className="group mb-6 rounded-card border border-black/10 bg-white">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 font-extrabold">
+            Navegação na loja <span aria-hidden="true" className="text-muted transition group-open:rotate-180">⌄</span>
+          </summary>
+          <dl className="grid grid-cols-2 gap-2 px-5 pb-5 text-sm sm:grid-cols-3 lg:grid-cols-5">
+            {Object.entries(EVENTOS).map(([k, label]) => (
+              <div key={k} className="min-w-0 rounded-box bg-surface p-3">
+                <dt className="truncate text-xs text-muted" title={label}>{label}</dt>
+                <dd className="text-xl font-extrabold text-brand">{num(r.eventos[k])}</dd>
+              </div>
             ))}
-          </ol>
-        </div>
+          </dl>
+        </details>
+      )}
 
-        <div className={card}>
-          <h3 className="font-extrabold">Buscas sem resultado</h3>
-          <p className="mb-3 text-xs text-muted">O que os clientes procuram e não encontram: oportunidades de catálogo ou de sinônimos.</p>
-          {buscas.data?.sem_resultado.length === 0 && <p className="text-sm text-muted">Todas as buscas encontraram produtos.</p>}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+        {/* 2 e 3. Funil e pedidos por dia */}
+        <FunilCompra de={de} ate={ate} />
+        <PedidosPorDia de={de} ate={ate} />
+
+        {/* 4. O que pede ação */}
+        <h2 className="mt-2 text-lg font-extrabold lg:col-span-2">Precisa de ação</h2>
+        <div className="lg:col-span-2"><InactiveCustomers dias={diasInativos} onDias={setDiasInativos} /></div>
+        <div className="lg:col-span-2"><StaleProducts dias={diasParados} onDias={setDiasParados} /></div>
+        <Bloco titulo="Buscas sem resultado" carregando={buscas.loading && !buscas.data} erro={buscas.error} onTentar={buscas.reload}
+          vazio={!buscas.data?.sem_resultado.length}>
           <ul className="grid gap-1 text-sm">
             {buscas.data?.sem_resultado.map((b) => (
               <li key={b.termo} className="flex items-center gap-2 rounded-lg px-2 py-1.5 odd:bg-surface">
-                <span className="flex-1 font-medium">{b.termo}</span>
-                <span className="text-xs text-muted">{formatDateTime(b.ultima_vez)}</span>
-                <b>{b.total}</b>
+                <NomeCortado nome={b.termo} className="font-medium" />
+                <span className="shrink-0 text-xs text-muted">{formatDateTime(b.ultima_vez)}</span>
+                <b className="shrink-0">{num(b.total)}</b>
               </li>
             ))}
           </ul>
-        </div>
+        </Bloco>
+        <Bloco titulo="Termos mais buscados" carregando={buscas.loading && !buscas.data} erro={buscas.error} onTentar={buscas.reload}
+          vazio={!buscas.data?.mais_buscadas.length}>
+          <ol className="grid gap-1 text-sm">
+            {buscas.data?.mais_buscadas.map((b, i) => (
+              <li key={b.termo} className="flex items-center gap-2 rounded-lg px-2 py-1.5 odd:bg-surface">
+                <span className="w-5 shrink-0 text-muted">{i + 1}.</span>
+                <NomeCortado nome={b.termo} className="font-medium" />
+                {b.sem_resultado > 0 && <span className="shrink-0 rounded-pill bg-accent/10 px-2 text-xs text-accent">{num(b.sem_resultado)} sem resultado</span>}
+                <b className="shrink-0">{num(b.total)}</b>
+              </li>
+            ))}
+          </ol>
+        </Bloco>
 
-        <div className={card}>
-          <h3 className="mb-3 font-extrabold">Produtos mais pedidos (unidades)</h3>
-          {top.loading && <Loading className="py-6" />}
-          {top.error && <ErrorState error={top.error} onRetry={top.reload} className="py-6" />}
-          {top.data?.produtos.length === 0 && <p className="text-sm text-muted">Nenhum pedido no período.</p>}
+        {/* 5. Mais pedidos e mais vistos */}
+        <Bloco titulo="Produtos mais pedidos (unidades)" carregando={top.loading && !top.data} erro={top.error} onTentar={top.reload} vazio={!top.data?.produtos.length}>
           <ul className="grid gap-2 text-sm">
             {top.data?.produtos.map((p) => (
               <li key={p.id_produto}>
-                <div className="flex justify-between gap-2"><span className="truncate">{p.nome}</span><b>{p.unidades}</b></div>
+                <div className="flex justify-between gap-2"><NomeCortado nome={p.nome} /><b className="shrink-0">{num(p.unidades)}</b></div>
                 <div className="mt-1 h-2 rounded-full bg-surface"><div className="h-2 rounded-full bg-brand" style={{ width: `${(p.unidades / max) * 100}%` }} /></div>
-                <p className="text-xs text-muted">{p.pedidos} pedido(s)</p>
+                <p className="text-xs text-muted">{plural(p.pedidos, 'pedido', 'pedidos')}</p>
               </li>
             ))}
           </ul>
-        </div>
+        </Bloco>
+        <MaisVistos de={de} ate={ate} />
 
-        <div className={card}>
-          <h3 className="mb-3 font-extrabold">Navegação na loja</h3>
-          {resumo.data && (
-            <dl className="grid grid-cols-2 gap-2 text-sm">
-              {Object.entries(EVENTOS).map(([k, label]) => (
-                <div key={k} className="rounded-xl bg-surface p-3">
-                  <dt className="text-xs text-muted">{label}</dt>
-                  <dd className="text-xl font-extrabold text-brand">{resumo.data!.eventos[k] ?? 0}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+        {/* 6. Banners e campanhas (e o tempo do pedido em cada etapa, da operação) */}
+        <CliquesBannersCampanhas de={de} ate={ate} />
+        <CicloPedido de={de} ate={ate} />
       </div>
-
-      <MetricsExtra de={de} ate={ate} />
-
-      <InactiveCustomers />
     </>
   );
 }
 
-function InactiveCustomers() {
-  const [dias, setDias] = useState(60);
+const mensagemSaudade = (nome: string) =>
+  `Olá, ${nome}! Sentimos sua falta na Mantiqueira Distribuidora. Precisa repor algum produto? Seu pedido pode ser feito pelo site a qualquer hora, e nossa equipe está à disposição por aqui.`;
+
+const SELECT_DIAS = 'min-h-11 rounded-control border border-black/10 bg-white px-3 py-1.5 md:min-h-0';
+
+function InactiveCustomers({ dias, onDias }: { dias: number; onDias: (d: number) => void }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const { data, loading, error, reload } = useApi(
@@ -151,42 +248,105 @@ function InactiveCustomers() {
     [dias, page, pageSize],
   );
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border border-black/10 bg-white">
+    <section className={`${CARD} overflow-hidden p-0`}>
       <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-        <div>
-          <h3 className="font-extrabold">Clientes sem comprar</h3>
-          <p className="text-xs text-muted">Clientes ativos sem pedido (não cancelado) no período, incluindo quem nunca comprou.</p>
-        </div>
+        <h3 className="font-extrabold">Clientes sem comprar</h3>
         <label className="flex items-center gap-2 text-sm">Há mais de
-          <select value={dias} onChange={(e) => { setDias(Number(e.target.value)); setPage(1); }} className="rounded-full border border-black/10 px-3 py-1.5">
+          <select value={dias} onChange={(e) => { onDias(Number(e.target.value)); setPage(1); }} className={SELECT_DIAS}>
             {[15, 30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{d} dias</option>)}
           </select>
         </label>
       </div>
-      {loading && <Loading className="py-6" />}
+      {loading && !data && <Loading className="py-6" />}
       {error && <ErrorState error={error} onRetry={reload} className="py-6" />}
       {data && (
         <>
-          {data.clientes.length === 0 ? <p className="p-6 text-center text-muted">Todos os clientes compraram no período.</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-left text-sm">
-                <thead className="bg-surface text-muted"><tr><th className="px-4 py-2 font-medium">Cliente</th><th className="font-medium">Contato</th><th className="font-medium">Último pedido</th><th className="px-4 text-right font-medium">Pedidos</th></tr></thead>
+          {data.clientes.length === 0 ? <SemDados /> : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead className="bg-surface text-muted"><tr><th className="px-4 py-2 font-medium">Cliente</th><th className="font-medium">Contato</th><th className="font-medium">Último pedido</th><th className="px-4 text-right font-medium">Pedidos</th><th className="px-4 font-medium"><span className="sr-only">WhatsApp</span></th></tr></thead>
                 <tbody className="[&>tr]:border-t [&>tr]:border-black/10">
-                  {data.clientes.map((c) => (
-                    <tr key={c.id_usuario}>
-                      <td className="px-4 py-2"><b>{c.nome_exibicao}</b><span className="block text-muted">{c.cnpj}</span></td>
-                      <td>{c.email}<span className="block text-muted">{formatPhone(c.telefone)}</span></td>
-                      <td>{c.ultimo_pedido_em ? formatDate(c.ultimo_pedido_em) : <span className="text-muted">Nunca comprou</span>}</td>
-                      <td className="px-4 text-right">{c.total_pedidos}</td>
+                  {data.clientes.map((c) => {
+                    const fone = telefoneWhats(c.telefone);
+                    return (
+                      <tr key={c.id_usuario}>
+                        <td className="max-w-64 px-4 py-2"><b className="block truncate" title={c.nome_exibicao}>{c.nome_exibicao}</b><span className="block text-muted">{c.cnpj}</span></td>
+                        <td>{c.email}<span className="block text-muted">{formatPhone(c.telefone)}</span></td>
+                        <td>{c.ultimo_pedido_em ? formatDate(c.ultimo_pedido_em) : <span className="text-muted">Nunca comprou</span>}</td>
+                        <td className="px-4 text-right">{num(c.total_pedidos)}</td>
+                        <td className="px-4 py-2 text-right">
+                          {fone ? (
+                            <a href={linkWhatsApp(fone, mensagemSaudade(c.nome_exibicao))} target="_blank" rel="noopener noreferrer"
+                              aria-label={`Chamar ${c.nome_exibicao} no WhatsApp`}
+                              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-control bg-green-600 px-3 py-1.5 text-xs font-extrabold text-white hover:brightness-110 md:min-h-0">
+                              WhatsApp
+                            </a>
+                          ) : <span className="text-xs text-muted">Sem telefone</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {data.paginacao.total > 0 && <Pagination page={page} pageSize={pageSize} total={data.paginacao.total} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(1); }} />}
+        </>
+      )}
+    </section>
+  );
+}
+
+// Produtos ativos que ninguém pediu nos últimos N dias (candidatos a campanha ou a sair do catálogo).
+function StaleProducts({ dias, onDias }: { dias: number; onDias: (d: number) => void }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const { data, loading, error, reload } = useApi(
+    () => api.get<ProdutosParados>('/metricas/produtos-parados', { dias, pagina: page, limite: pageSize }),
+    [dias, page, pageSize],
+  );
+  const temEstoque = !!data?.produtos.some((p) => p.estoque !== undefined);
+  return (
+    <section className={`${CARD} overflow-hidden p-0`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+        <h3 className="font-extrabold">Produtos parados</h3>
+        <label className="flex items-center gap-2 text-sm">Sem pedido há
+          <select value={dias} onChange={(e) => { onDias(Number(e.target.value)); setPage(1); }} className={SELECT_DIAS}>
+            {[30, 60, 90].map((d) => <option key={d} value={d}>{d} dias</option>)}
+          </select>
+        </label>
+      </div>
+      {loading && !data && <Loading className="py-6" />}
+      {error && <ErrorState error={error} onRetry={reload} className="py-6" />}
+      {data && (
+        <>
+          {data.produtos.length === 0 ? <SemDados /> : (
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="bg-surface text-muted">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Produto</th>
+                    <th className="font-medium">Marca</th>
+                    {temEstoque && <th className="px-4 text-right font-medium">Estoque</th>}
+                    <th className="px-4 font-medium">Último pedido</th>
+                  </tr>
+                </thead>
+                <tbody className="[&>tr]:border-t [&>tr]:border-black/10">
+                  {data.produtos.map((p) => (
+                    <tr key={p.id_produto}>
+                      <td className="max-w-72 px-4 py-2"><b className="block truncate" title={p.nome}>{p.nome}</b><span className="block text-muted">SKU {p.sku}</span></td>
+                      <td>{p.marca ?? '—'}</td>
+                      {temEstoque && <td className="px-4 text-right">{p.estoque === undefined || p.estoque === null ? '—' : num(p.estoque)}</td>}
+                      <td className="px-4">{p.ultimo_pedido_em ? formatDate(p.ultimo_pedido_em) : <span className="text-muted">Nunca pedido</span>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          <Pagination page={page} pageSize={pageSize} total={data.paginacao.total} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(1); }} />
+          {data.paginacao.total > 0 && <Pagination page={page} pageSize={pageSize} total={data.paginacao.total} onPageChange={setPage} onPageSizeChange={(s) => { setPageSize(s); setPage(1); }} />}
         </>
       )}
-    </div>
+    </section>
   );
 }

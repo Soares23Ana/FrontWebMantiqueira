@@ -15,7 +15,7 @@ export default function Button({ variant = 'accent', className = '', ...rest }: 
   const padrao = `${/(^|\s)px-/.test(className) ? '' : 'px-5'} ${/(^|\s)py-/.test(className) ? '' : 'py-3'}`;
   return (
     <button
-      className={`rounded-full ${padrao} font-extrabold transition ${styles[variant]} ${className}`}
+      className={`rounded-cta ${padrao} font-extrabold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
       {...rest}
     />
   );

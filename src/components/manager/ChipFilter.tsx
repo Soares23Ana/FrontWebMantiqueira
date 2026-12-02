@@ -11,7 +11,7 @@ export default function ChipFilter<T extends string>({ options, value, onChange,
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
         <button key={o} onClick={() => onChange(o)} aria-pressed={value === o}
-          className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${value === o ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-black/10 hover:bg-black/5'}`}>
+          className={`min-h-11 rounded-pill px-4 py-1.5 text-sm font-medium transition md:min-h-0 ${value === o ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-black/10 hover:bg-black/5'}`}>
           {o}
         </button>
       ))}

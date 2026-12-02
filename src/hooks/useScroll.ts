@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 
 // Re-renderiza o componente a cada quadro de rolagem e devolve a posição atual.
-export function useScrollY(): number {
+// Com `ativo` falso (celular ou "menos movimento"), não escuta a rolagem e devolve 0: nenhum efeito é aplicado.
+export function useScrollY(ativo = true): number {
   const [, setTick] = useState(0);
   useEffect(() => {
+    if (!ativo) return;
     let waiting = false;
     const update = () => {
       if (waiting) return;
@@ -21,13 +23,14 @@ export function useScrollY(): number {
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
     };
-  }, []);
-  return window.scrollY;
+  }, [ativo]);
+  return ativo ? window.scrollY : 0;
 }
 
-// Progresso de 0 a 1 de um elemento atravessando a tela.
-export function useElementProgress(ref: RefObject<HTMLElement | null>): number {
-  useScrollY();
+// Progresso de 0 a 1 de um elemento atravessando a tela. Com `ativo` falso devolve null (sem efeito).
+export function useElementProgress(ref: RefObject<HTMLElement | null>, ativo = true): number | null {
+  useScrollY(ativo);
+  if (!ativo) return null;
   const el = ref.current;
   if (!el) return 0;
   const rect = el.getBoundingClientRect();

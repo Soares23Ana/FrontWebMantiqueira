@@ -21,7 +21,7 @@ export default function BannerCarousel({ banners }: { banners: BannerPublico[] }
 
   return (
     <section aria-roledescription="carrossel" aria-label="Destaques" className="relative mx-auto max-w-6xl px-5 pt-6">
-      <div className="relative aspect-[1920/700] overflow-hidden rounded-3xl bg-gradient-to-r from-brand-dark to-brand">
+      <div className="relative aspect-[1920/700] overflow-hidden rounded-panel bg-gradient-to-r from-brand-dark to-brand">
         {banners.map((b, i) => {
           const img = <img src={imageUrl(b.imagem_url)} alt={b.titulo} className="h-full w-full object-cover" />;
           // O destino (produto, categoria, marca, campanha ou link) já vem resolvido pela API.

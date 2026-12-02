@@ -43,7 +43,7 @@ export default function Profile() {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="rounded-3xl bg-white p-6">
+    <form onSubmit={submit} noValidate className="rounded-panel bg-white p-6">
       <FormError message={formError} />
       <div className="grid gap-x-4 sm:grid-cols-2">
         <Field label="CNPJ" value={c.cnpj ?? ''} disabled mandatory={false} />

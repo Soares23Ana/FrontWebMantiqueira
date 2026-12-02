@@ -55,3 +55,13 @@ export const minutosDeValidade = (expiraEm: string, agora = Date.now()): number 
 
 /** "1 minuto" no singular e "N minutos" nos demais casos. */
 export const textoValidade = (minutos: number): string => (minutos === 1 ? '1 minuto' : `${minutos} minutos`);
+
+const DIAS_SEMANA = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
+
+/** "2026-12-03" → "qui., 03/12" (data pura, sem fuso). */
+export function formatDiaSemana(d: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return d;
+  const dia = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+  return `${DIAS_SEMANA[dia]}, ${m[3]}/${m[2]}`;
+}

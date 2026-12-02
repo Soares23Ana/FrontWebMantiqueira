@@ -79,16 +79,16 @@ export default function ResetPassword() {
       {fase === 'validando' && <p role="status" className="text-center text-muted">Verificando o link...</p>}
 
       {fase === 'invalido' && (
-        <div role="alert" className="rounded-2xl bg-accent/10 p-5 text-center text-accent">
+        <div role="alert" className="rounded-card bg-accent/10 p-5 text-center text-accent">
           <p className="font-extrabold">Link inválido ou expirado. Peça um novo link à equipe.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             {config?.whatsapp && (
               <a href={`https://wa.me/${config.whatsapp}?text=${encodeURIComponent('Olá! Meu link para criar uma nova senha não funcionou. Pode me enviar outro?')}`}
-                target="_blank" rel="noopener noreferrer" className="rounded-full bg-green-600 px-5 py-2 font-extrabold text-white hover:brightness-110">
+                target="_blank" rel="noopener noreferrer" className="rounded-cta bg-green-600 px-5 py-2 font-extrabold text-white hover:brightness-110">
                 Fale com a Mantiqueira no WhatsApp
               </a>
             )}
-            <Link to="/entrar" className="rounded-full bg-brand px-5 py-2 font-extrabold text-white hover:bg-brand-dark">Ir para o login</Link>
+            <Link to="/entrar" className="rounded-cta bg-brand px-5 py-2 font-extrabold text-white hover:bg-brand-dark">Ir para o login</Link>
           </div>
         </div>
       )}
@@ -106,9 +106,9 @@ export default function ResetPassword() {
       )}
 
       {fase === 'sucesso' && (
-        <div role="status" className="rounded-2xl bg-green-100 p-5 text-center text-green-800">
+        <div role="status" className="rounded-card bg-green-100 p-5 text-center text-green-800">
           <p className="font-extrabold">Senha alterada. Entre com a nova senha.</p>
-          <Link to="/entrar" className="mt-4 inline-block rounded-full bg-brand px-6 py-2 font-extrabold text-white hover:bg-brand-dark">Entrar</Link>
+          <Link to="/entrar" className="mt-4 inline-block rounded-cta bg-brand px-6 py-2 font-extrabold text-white hover:bg-brand-dark">Entrar</Link>
         </div>
       )}
     </section>

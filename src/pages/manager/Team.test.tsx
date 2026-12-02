@@ -24,7 +24,7 @@ beforeEach(() => {
 const abrirEdicao = async (nome: string) => {
   render(<Team />);
   const linha = (await screen.findByText(nome)).closest('tr') as HTMLElement;
-  await userEvent.click(within(linha).getByRole('button', { name: 'Editar' }));
+  await userEvent.click(within(linha).getByRole('button', { name: `Editar ${nome}` }));
   return screen.getByRole('dialog', { name: 'Editar usuário' });
 };
 

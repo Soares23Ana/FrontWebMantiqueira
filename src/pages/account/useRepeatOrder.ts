@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../api/client';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
 import type { RepetirPedido } from '../../types';
+import { plural } from '../../utils/plural';
 
 // "Repetir pedido": pede à API os itens do pedido anterior ajustados ao estoque de hoje e joga no carrinho.
 export function useRepeatOrder() {
@@ -32,8 +33,8 @@ export function useRepeatOrder() {
       const fora = r.itens.filter((i) => !cobertos.has(i.id_produto)).length;
       const msg = r.itens_para_checkout.length === 0
         ? 'Nenhum item deste pedido está disponível agora.'
-        : `${r.itens_para_checkout.length} item(ns) no carrinho.` +
-          (r.itens_ajustados ? ` ${r.itens_ajustados} ajustado(s) ao estoque de hoje.` : '') +
+        : `${plural(r.itens_para_checkout.length, 'item', 'itens')} no carrinho.` +
+          (r.itens_ajustados ? ` ${plural(r.itens_ajustados, 'ajustado', 'ajustados')} ao estoque de hoje.` : '') +
           (fora ? ` ${fora} sem estoque suficiente ficaram de fora.` : '');
       toast(msg, r.itens_para_checkout.length ? 'success' : 'error');
       if (r.itens_para_checkout.length) navigate('/carrinho');

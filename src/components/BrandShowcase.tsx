@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { imageUrl } from '../api/client';
+import { fotoProduto } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -37,10 +37,10 @@ export default function BrandShowcase({ products, color }: Props) {
   return (
     <div>
       <div style={{ background: fundo, ...(escuro ? {} : { borderColor: `color-mix(in srgb, ${color} 30%, white)` }) }}
-        className={`relative grid min-h-[26rem] items-center gap-6 overflow-hidden rounded-3xl p-6 md:grid-cols-2 md:p-12 ${escuro ? '' : 'border'}`}>
-        <img key={p.id_produto} src={imageUrl(p.imagem_url)} alt={p.nome}
-          className={`relative mx-auto max-h-80 w-full object-contain md:max-h-96 ${escuro ? 'rounded-2xl bg-[#fff] p-4' : 'mix-blend-multiply drop-shadow-xl'}`} />
-        <div className={`relative max-w-sm rounded-2xl p-6 backdrop-blur md:justify-self-start ${escuro ? 'bg-white/80 shadow-sm' : 'border border-black/10 bg-white shadow-xl'}`}>
+        className={`relative grid min-h-[26rem] items-center gap-6 overflow-hidden rounded-panel p-6 md:grid-cols-2 md:p-12 ${escuro ? '' : 'border'}`}>
+        <img key={p.id_produto} src={fotoProduto(p)} alt={p.nome}
+          className={`relative mx-auto max-h-80 w-full object-contain md:max-h-96 ${escuro ? 'rounded-card bg-[#fff] p-4' : 'mix-blend-multiply drop-shadow-xl'}`} />
+        <div className={`relative max-w-sm rounded-card p-6 backdrop-blur md:justify-self-start ${escuro ? 'bg-white/80 shadow-sm' : 'border border-black/10 bg-white shadow-xl'}`}>
           <p className="text-sm font-semibold uppercase tracking-widest" style={{ color: rotulo }}>Destaques</p>
           <h3 className="mt-2 text-lg font-semibold leading-snug">{p.nome}</h3>
           {p.destaques && p.destaques.length > 0 && (

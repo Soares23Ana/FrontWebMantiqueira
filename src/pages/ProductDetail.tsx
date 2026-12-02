@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, imageUrl } from '../api/client';
+import { api, fotoProduto } from '../api/client';
 import Availability from '../components/Availability';
 import HeartButton from '../components/HeartButton';
 import HoverZoom from '../components/HoverZoom';
 import ProductGrid from '../components/ProductGrid';
+import QuantityInput from '../components/QuantityInput';
 import { ErrorState, Loading } from '../components/State';
 import { useAuth } from '../context/AuthContext';
 import { toMultiple, useCart } from '../context/CartContext';
@@ -15,6 +16,7 @@ import { useRequireLogin } from '../hooks/useRequireLogin';
 import { brands } from '../data/brands';
 import { useApi } from '../hooks/useApi';
 import { track } from '../utils/events';
+import { QUANTIDADE_MAXIMA } from '../utils/quantidade';
 import type { Paginacao, Produto } from '../types';
 import NotFound from './NotFound';
 
@@ -61,7 +63,7 @@ export default function ProductDetail() {
 
   const addToCart = () => {
     if (!exigirLogin('carrinho')) return;
-    const r = add(product, toMultiple(qty, m));
+    const r = add(product, toMultiple(qty, m, QUANTIDADE_MAXIMA));
     toast(r.message, r.ok ? 'success' : 'error');
   };
 
@@ -71,11 +73,11 @@ export default function ProductDetail() {
         <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/produtos'))}
           className="text-xs font-medium uppercase tracking-widest underline underline-offset-4">← Voltar</button>
         <div className="mt-10 grid gap-12 md:grid-cols-2">
-          <div style={{ background: fundo }} className="relative grid min-h-[24rem] place-items-center rounded-3xl p-8">
-            <HoverZoom src={imageUrl(product.imagem_url)} alt={product.nome} className="w-full" />
+          <div style={{ background: fundo }} className="relative grid min-h-[24rem] place-items-center rounded-panel p-8">
+            <HoverZoom src={fotoProduto(product)} alt={product.nome} className="w-full" />
             {tags.length > 0 && (
               <div className="absolute left-4 top-4 flex flex-col items-start gap-1">
-                {tags.map((t) => <span key={t.id_campanha} className="rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-white">{t.selo}</span>)}
+                {tags.map((t) => <span key={t.id_campanha} className="rounded-pill bg-accent px-3 py-1 text-xs font-extrabold text-white">{t.selo}</span>)}
               </div>
             )}
           </div>
@@ -108,11 +110,9 @@ export default function ProductDetail() {
             <div className="mt-4 flex flex-wrap gap-3">
               <div className="flex items-center border border-ink">
                 <button aria-label="Diminuir" disabled={qty <= m} onClick={() => setQty((q) => Math.max(m, q - m))} className="h-12 w-12 text-lg disabled:opacity-30">−</button>
-                <input aria-label="Quantidade" inputMode="numeric" value={qty}
-                  onChange={(e) => setQty(Number(e.target.value.replace(/\D/g, '')) || m)}
-                  onBlur={() => setQty((q) => toMultiple(q, m))}
-                  className="h-12 w-16 border-x border-ink text-center outline-none" />
-                <button aria-label="Aumentar" onClick={() => setQty((q) => q + m)} className="h-12 w-12 text-lg">+</button>
+                <QuantityInput value={qty} multiplo={m} onChange={setQty}
+                  className="h-12 w-16 border-x border-ink bg-transparent text-center outline-none" />
+                <button aria-label="Aumentar" disabled={qty + m > QUANTIDADE_MAXIMA} onClick={() => setQty((q) => q + m)} className="h-12 w-12 text-lg disabled:opacity-30">+</button>
               </div>
               <button onClick={addToCart} disabled={unavailable}
                 className="flex-1 border border-ink px-6 py-3 text-xs font-medium uppercase tracking-widest transition hover:bg-ink hover:text-white disabled:cursor-not-allowed disabled:opacity-40">

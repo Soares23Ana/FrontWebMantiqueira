@@ -77,20 +77,20 @@ export default function ResetLinkButton({ rota, nome, telefone, className = '', 
       </Button>
       {dados && (
         <Modal title="Link de redefinição de senha" onClose={() => { setDados(null); aoFechar?.(); }}>
-          <p className="rounded-xl bg-amber-100 p-3 text-sm font-medium text-amber-800">
+          <p className="rounded-box bg-amber-100 p-3 text-sm font-medium text-amber-800">
             O link aparece só agora e vale {textoValidade(dados.minutos)}. Se perder, gere outro: o anterior deixa de valer.
           </p>
           <label className="mt-4 block text-sm">
             <span className="font-medium">Link para {nome}</span>
             <input readOnly value={dados.link} onFocus={(e) => e.currentTarget.select()}
-              className="mt-1 w-full rounded-xl border border-black/10 bg-surface px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
+              className="mt-1 w-full rounded-control border border-black/10 bg-surface px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
           </label>
           <p className="mt-2 text-sm text-muted">Válido até {formatDateTime(dados.expira_em)}.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" variant="primary" className="px-4 py-2 text-sm" onClick={copiar}>{copiado ? 'Link copiado' : 'Copiar link'}</Button>
             {fone && (
               <a href={urlWhatsApp(fone, nome, dados.link, dados.minutos)} target="_blank" rel="noopener noreferrer"
-                className="rounded-full bg-green-600 px-4 py-2 text-sm font-extrabold text-white hover:brightness-110">Enviar pelo WhatsApp</a>
+                className="rounded-cta bg-green-600 px-4 py-2 text-sm font-extrabold text-white hover:brightness-110">Enviar pelo WhatsApp</a>
             )}
           </div>
         </Modal>
