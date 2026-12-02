@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api, imageUrl } from '../api/client';
+import { api, imageUrl, temFoto } from '../api/client';
 import { useDebounced } from '../hooks/useApi';
 import type { Sugestoes } from '../types';
 import Icon from './Icon';
@@ -37,7 +37,7 @@ export default function SearchAutocomplete({ className = '' }: { className?: str
         setOptions([
           ...s.categorias.map((c) => ({ key: `c${c.id_categoria}`, label: c.nome, hint: 'Categoria', to: `/categoria/${c.slug}` })),
           ...s.marcas.map((m) => ({ key: `m${m.id_marca}`, label: m.nome, hint: 'Marca', to: `/marca/${m.slug}` })),
-          ...s.produtos.map((p) => ({ key: `p${p.id_produto}`, label: p.nome, hint: p.marca ?? 'Produto', to: `/produto/${p.id_produto}`, image: p.imagem_url })),
+          ...s.produtos.map((p) => ({ key: `p${p.id_produto}`, label: p.nome, hint: p.marca ?? 'Produto', to: `/produto/${p.id_produto}`, image: temFoto(p) ? p.imagem_url : null })),
         ]);
         setActive(-1);
       })
@@ -88,16 +88,16 @@ export default function SearchAutocomplete({ className = '' }: { className?: str
         <input type="search" value={text} placeholder="Buscar produtos, marcas ou categorias"
           onChange={(e) => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKey}
           role="combobox" aria-expanded={showList} aria-controls="sugestoes-busca" aria-autocomplete="list"
-          className="w-full rounded-full border border-black/10 bg-surface py-2.5 pl-11 pr-4 outline-none focus:border-brand focus:bg-white" />
+          className="w-full rounded-control border border-black/10 bg-surface py-2.5 pl-11 pr-4 outline-none focus:border-brand focus:bg-white" />
       </label>
       {showList && (
         <ul id="sugestoes-busca" role="listbox"
-          className="absolute inset-x-0 top-full z-30 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-black/10 bg-white p-2 shadow-2xl">
+          className="absolute inset-x-0 top-full z-30 mt-2 max-h-[70vh] overflow-y-auto rounded-card border border-black/10 bg-white p-2 shadow-2xl">
           {options.length === 0 && <li className="p-3 text-sm text-muted">Nenhuma sugestão. Tecle Enter para buscar “{term}”.</li>}
           {options.map((o, i) => (
             <li key={o.key} role="option" aria-selected={i === active}>
               <button type="button" onMouseEnter={() => setActive(i)} onClick={() => go(o.to)}
-                className={`flex w-full items-center gap-3 rounded-xl p-2 text-left ${i === active ? 'bg-surface' : ''}`}>
+                className={`flex w-full items-center gap-3 rounded-box p-2 text-left ${i === active ? 'bg-surface' : ''}`}>
                 {o.image !== undefined ? (
                   <img src={imageUrl(o.image)} alt="" className="h-10 w-10 shrink-0 rounded-lg object-contain foto-produto" />
                 ) : (
@@ -111,7 +111,7 @@ export default function SearchAutocomplete({ className = '' }: { className?: str
             </li>
           ))}
           <li>
-            <button type="submit" className="w-full rounded-xl p-2 text-left text-sm font-extrabold text-brand hover:bg-surface">
+            <button type="submit" className="w-full rounded-box p-2 text-left text-sm font-extrabold text-brand hover:bg-surface">
               Ver todos os resultados para “{term}”
             </button>
           </li>

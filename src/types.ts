@@ -55,6 +55,13 @@ export interface Produto {
   descricao: string | null;
   destaques: string[] | null;
   imagem_url: string | null;
+  /** O produto não tem foto própria: o site mostra a imagem padrão (/img/sem-foto.svg). */
+  sem_foto?: boolean;
+  /** Só para a equipe: textos crus do ERP, informativos. */
+  categoria_erp?: string | null;
+  fabricante_erp?: string | null;
+  /** EAN (8 a 14 dígitos). */
+  codigo_barras?: string | null;
   categoria: Categoria | null;
   subcategoria?: Categoria | null;
   marca: Marca | null;
@@ -70,7 +77,7 @@ export interface Produto {
 }
 
 export interface Sugestoes {
-  produtos: { id_produto: number; sku: string; nome: string; imagem_url: string | null; marca: string | null }[];
+  produtos: { id_produto: number; sku: string; nome: string; imagem_url: string | null; sem_foto?: boolean; marca: string | null }[];
   categorias: { id_categoria: number; nome: string; slug: string }[];
   marcas: { id_marca: number; nome: string; slug: string }[];
 }
@@ -116,6 +123,7 @@ export const TODOS_STATUS: StatusPedido[] = [...STATUS_FLUXO, 'Cancelado'];
 export interface ItemPedido {
   id_produto: number;
   sku?: string;
+  codigo_barras?: string | null;
   nome: string;
   imagem_url: string | null;
   quantidade: number;
@@ -158,6 +166,10 @@ export interface Pedido {
   funcionario?: { id_usuario: number; nome: string; cargo: string | null } | null;
   proximo_status?: StatusPedido | null;
   historico?: HistoricoStatus[];
+  /** A equipe já abriu o WhatsApp do cliente para avisar da última mudança (POST /pedidos/:id/avisar-cliente). */
+  cliente_avisado?: boolean;
+  /** Pedido sem andar há mais de `horas_pedido_parado` horas (configuração do gestor). */
+  parado?: boolean;
 }
 
 export interface ItemIndisponivel {
@@ -253,6 +265,11 @@ export interface ConfiguracoesPublicas {
   email_contato: string | null;
   horario_atendimento: string | null;
   aviso_topo: string | null;
+  /** Opcionais do rodapé: só aparecem preenchidos (nome_empresa vazio = razão social padrão). */
+  nome_empresa?: string | null;
+  endereco_empresa?: string | null;
+  cnpj_empresa?: string | null;
+  instagram_url?: string | null;
 }
 
 export interface Configuracao {
@@ -364,4 +381,260 @@ export interface CartItem {
   nome: string;
   imagem_url: string | null;
   multiplo_venda: number;
+}
+
+// ---------- Notificações do cliente (Minha conta) ----------
+
+export interface Notificacao {
+  id_notificacao: number;
+  id_pedido: number | null;
+  /** Ex.: 'status_pedido', 'pedido_cancelado'. O front só exibe a mensagem. */
+  tipo?: string;
+  titulo?: string | null;
+  mensagem: string;
+  lida: boolean;
+  criado_em: string;
+  lida_em?: string | null;
+}
+
+export interface NotificacoesResposta {
+  notificacoes: Notificacao[];
+  nao_lidas: number;
+  paginacao: Paginacao;
+}
+
+/** POST /pedidos/:id/avisar-cliente: a equipe abre o WhatsApp do cliente com a mensagem pronta. */
+export interface AvisoCliente {
+  telefone_whatsapp: string;
+  mensagem: string;
+  link: string;
+}
+
+// ---------- Central de avisos do gestor ----------
+
+export type TipoAviso = 'estoque_baixo' | 'pedido_parado' | 'novos_cadastros' | 'redefinicao_senha'
+  | 'produto_sem_foto' | 'produto_sem_categoria' | 'mapa_pendente' | 'importacao_aguardando';
+
+export interface AvisoGestor {
+  tipo: TipoAviso;
+  quantidade: number;
+  titulo: string;
+  detalhe: string;
+  /** Caminho do próprio front (ex.: /gestor/pedidos?parado=true). */
+  rota: string;
+}
+
+export interface AvisosGestor {
+  total: number;
+  avisos: AvisoGestor[];
+}
+
+// ---------- Datas de entrega (checkout) ----------
+
+export interface DatasEntrega {
+  prazo_minimo_dias_uteis: number;
+  primeira_data: string;
+  ultima_data: string;
+  /** AAAA-MM-DD, só dias úteis dentro da janela. */
+  datas: string[];
+}
+
+// ---------- Lista de separação (impressão do gestor) ----------
+
+export interface ListaSeparacao {
+  gerado_em: string;
+  total_pedidos: number;
+  itens: {
+    sku: string;
+    nome: string;
+    marca: string | null;
+    quantidade_total: number;
+    multiplo_venda: number;
+    pedidos: { id_pedido: number; quantidade: number }[];
+  }[];
+  pedidos: { id_pedido: number; cliente: string; data_entrega_desejada: string | null; observacao: string | null }[];
+}
+
+// ---------- Métricas: produtos parados ----------
+
+export interface ProdutosParados {
+  dias: number;
+  produtos: {
+    id_produto: number;
+    sku: string;
+    nome: string;
+    marca?: string | null;
+    estoque?: number;
+    ultimo_pedido_em: string | null;
+  }[];
+  paginacao: Paginacao;
+}
+
+// ---------- Importação completa (planilha + ZIP de fotos), só para a equipe ----------
+
+export type StatusImportacaoCompleta = 'previa' | 'processando' | 'concluida' | 'falha' | 'cancelada' | 'desfeita';
+export type InterpretacaoCategoria = 'erp' | 'site' | 'ambigua';
+
+export interface ResumoImportacao {
+  linhas: number;
+  novos: number;
+  atualizados: number;
+  inalterados: number;
+  com_erro: number;
+  renomeados_por_sku_antigo: number;
+  produtos_sem_estoque_inicial: number;
+  categorias_criadas?: number;
+  /** Quantas marcas novas a importação cria. */
+  marcas_criadas?: number;
+  /** Nomes das marcas novas (opcional; sem ele, a tela mostra só o número). */
+  marcas_criadas_nomes?: string[];
+  /** Depois da confirmação. */
+  desativados?: number;
+  movimentacoes_estoque?: number;
+  fotos: {
+    total_arquivos: number;
+    casadas: number;
+    ja_tem_foto: number;
+    sem_produto: number;
+    /** Já somadas em formato_invalido. */
+    formato_invalido: number;
+    duplicadas: number;
+    grande_demais?: number;
+    produtos_sem_foto_apos: number;
+    aplicadas?: number;
+  };
+}
+
+/** Bloco "resultado" da resposta de POST /importacoes/:id/desfazer. */
+export interface ResultadoDesfazer {
+  restaurados: number;
+  removidos: number;
+  desativados_com_pedido: string[];
+  avisos: string[];
+  /** Não vem no contrato final; mostrado só se a API passar a mandar. */
+  fotos_apagadas?: number;
+}
+
+export interface PendenciasImportacao {
+  categorias_erp: { id: number; nome_erp: string; quantidade_produtos: number }[];
+  fabricantes: { id: number; nome_erp: string; quantidade_produtos: number }[];
+  abreviacoes: { palavra: string; quantidade: number; exemplos: string[] }[];
+}
+
+/** GET /importacoes/:id (e a resposta de POST /importacoes/previa). */
+export interface ImportacaoCompleta {
+  id_importacao: number;
+  status: StatusImportacaoCompleta;
+  criado_em: string;
+  confirmado_em: string | null;
+  concluido_em: string | null;
+  desfeito_em: string | null;
+  pode_desfazer: boolean;
+  interpretacao_categoria: InterpretacaoCategoria;
+  colunas_reconhecidas: string[];
+  colunas_ignoradas: string[];
+  resumo: ResumoImportacao;
+  pendencias: PendenciasImportacao;
+  erros: ErroImportacao[];
+  /** O contrato não detalha o formato: aceitamos texto ou objeto com mensagem. */
+  avisos: (string | { mensagem: string; linha?: number })[];
+  progresso: { etapa: 'produtos' | 'fotos' | null; feito: number; total: number } | null;
+  arquivo_planilha?: string | null;
+  arquivo_zip?: string | null;
+  /** Explica a falha (status "falha"). */
+  mensagem?: string | null;
+  /** Só na resposta do desfazer. */
+  resultado?: ResultadoDesfazer;
+}
+
+export type FiltroLinhas = 'todas' | 'novos' | 'atualizados' | 'erros' | 'nome_pendente' | 'sem_foto';
+
+export interface LinhaImportacao {
+  linha: number;
+  sku: string;
+  codigo_barras: string | null;
+  nome_erp: string | null;
+  nome_gerado: string | null;
+  /** true quando a equipe escolheu o nome (PATCH da linha). */
+  nome_definido?: boolean;
+  abreviacoes_pendentes: string[];
+  categoria_erp?: string | null;
+  fabricante_erp?: string | null;
+  categoria_final: string | null;
+  subcategoria_final: string | null;
+  marca_final: string | null;
+  /** De onde veio a marca final. */
+  origem_marca?: OrigemMarca | null;
+  /** "mantida": produto que já existia e ficou com a categoria que tinha. */
+  origem_categoria: 'planilha' | 'mapa_erp' | 'mantida' | 'sem_categoria';
+  foto: 'casada' | 'ja_tem' | 'sem';
+  acao: 'criar' | 'atualizar' | 'inalterado' | 'erro';
+  erros: (string | ErroImportacao)[];
+}
+
+// ---------- Mapas do ERP ----------
+
+export interface MapaCategoriaErp {
+  id: number;
+  nome_erp: string;
+  id_categoria: number | null;
+  id_subcategoria: number | null;
+  /** Nome da categoria/subcategoria do site (o contrato não diz se vem texto ou objeto: aceitamos os dois). */
+  categoria: string | { nome: string } | null;
+  subcategoria: string | { nome: string } | null;
+  pendente: boolean;
+  total_produtos: number;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+export interface MapaFabricante {
+  id: number;
+  nome_erp: string;
+  id_marca: number | null;
+  marca: string | { nome: string } | null;
+  pendente: boolean;
+  total_produtos: number;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+/** Origem da marca na prévia. "palavra_nome" é o nome antigo de "regra_nome" (ainda aceito). */
+export type OrigemMarca = 'planilha' | 'regra_nome' | 'mapa_fabricante' | 'fabricante' | 'palavra_nome';
+
+/** GET /mapas/marcas-nome: produto com esta palavra no nome vai para esta marca. */
+export interface MarcaPorPalavra {
+  id: number;
+  palavra: string;
+  id_marca: number | null;
+  marca?: string | { nome: string } | null;
+  /** Maior vence quando o nome tem mais de uma palavra com regra. */
+  prioridade: number;
+  ativo: boolean;
+  total_produtos?: number;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+export type TipoAbreviacao = 'expandir' | 'ambigua' | 'minuscula';
+
+export interface Abreviacao {
+  id: number;
+  palavra: string;
+  expansao: string | null;
+  tipo: TipoAbreviacao;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+/** GET /produtos/sem-foto */
+export interface ProdutoSemFoto {
+  id_produto: number;
+  sku: string;
+  codigo_barras: string | null;
+  nome: string;
+  marca: string | { nome: string } | null;
+  categoria: string | { nome: string } | null;
+  subcategoria?: string | { nome: string } | null;
+  ativo: boolean;
 }

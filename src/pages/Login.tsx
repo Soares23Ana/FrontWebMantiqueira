@@ -12,9 +12,23 @@ import { api } from '../api/client';
 import { formatCnpj, isValidCnpj, normalizarCnpj } from '../utils/cnpj';
 import { caminhoInternoSeguro } from '../utils/safeRedirect';
 
-// Tela única de login, neutra: não diz que existe uma área da equipe. Para o cliente o campo é só de CNPJ (numérico ou
-// com letras). A equipe continua entrando pelo mesmo campo com o e-mail, sem aparecer na tela: a regra da API é só o
-// "@" (com "@" é e-mail, sem "@" é CNPJ).
+// Tela única de login, neutra: não diz que existe uma área da equipe. Para o cliente o campo é de CNPJ (numérico ou
+// com letras). A equipe entra pelo mesmo campo com o e-mail, sem nada na tela indicar isso: a regra é só o "@"
+// (com "@" é e-mail, sem "@" é CNPJ). Por isso o campo é texto livre enquanto se digita (nenhum caractere é
+// "comido"); a máscara de CNPJ só entra ao sair do campo, e só se for um CNPJ válido.
+
+/** Ao sair do campo: CNPJ válido ganha a máscara; com "@" (ou CNPJ incompleto) fica exatamente como foi digitado. */
+export function formatarIdentificadorAoSair(valor: string): string {
+  if (valor.includes('@')) return valor;
+  return isValidCnpj(valor) ? formatCnpj(valor) : valor;
+}
+
+/** O que vai para a API: e-mail sem espaços nas pontas; CNPJ só com letras maiúsculas e números. */
+export function identificadorParaApi(valor: string): string {
+  return valor.includes('@') ? valor.trim() : normalizarCnpj(valor);
+}
+
+const CREDENCIAIS_INVALIDAS = 'CNPJ ou senha incorretos.';
 export default function Login() {
   const { user, login, expiredMessage } = useAuth();
   const { config } = useStore();
@@ -37,13 +51,6 @@ export default function Login() {
 
   if (user && !sending) return <Navigate to={user.tipo === 'equipe' ? '/gestor' : from ?? '/minha-conta'} replace />;
 
-  // A máscara de CNPJ só entra quando dá para ter certeza de que é um CNPJ: só números, ou os 14 caracteres completos.
-  // Antes disso o texto fica como foi digitado, porque um e-mail também começa com letras.
-  const onChange = (value: string) => {
-    if (value.includes('@')) return setIdentificador(value.trim());
-    const n = normalizarCnpj(value);
-    setIdentificador(/^\d*$/.test(n) || n.length >= 14 ? formatCnpj(value) : value);
-  };
 
   // "Esqueci a senha": o cliente informa o CNPJ e a equipe recebe o pedido (aviso no painel). A resposta é sempre a mesma.
   const pedirNovaSenha = async () => {
@@ -77,13 +84,16 @@ export default function Login() {
     if (next.identificador || next.senha) return;
     setSending(true);
     try {
-      const u = await login(isEmail ? identificador.trim() : normalizarCnpj(identificador), senha);
+      const u = await login(identificadorParaApi(identificador), senha);
       if (u.tipo === 'equipe') navigate(from?.startsWith('/gestor') ? from : '/gestor', { replace: true });
       else navigate(from && !from.startsWith('/gestor') ? from : '/minha-conta', { replace: true });
     } catch (err) {
-      setFormError(err instanceof ApiError && err.codigo === 'MUITAS_TENTATIVAS'
+      // Credencial errada tem sempre a mesma mensagem, sem dizer se o problema foi o CNPJ (ou e-mail) ou a senha.
+      setFormError(err instanceof ApiError && (err.status === 429 || err.codigo === 'MUITAS_TENTATIVAS')
         ? 'Muitas tentativas de login. Aguarde alguns minutos e tente de novo.'
-        : errorMessage(err));
+        : err instanceof ApiError && (err.status === 401 || err.codigo === 'CREDENCIAIS_INVALIDAS')
+          ? CREDENCIAIS_INVALIDAS
+          : errorMessage(err));
     } finally {
       setSending(false);
     }
@@ -94,14 +104,17 @@ export default function Login() {
       <Logo variante="vertical" className="mx-auto mb-6 h-28" />
       <h2 className="mb-10 text-center text-3xl font-extrabold">Entrar</h2>
       {(cadastroMsg || expiredMessage) && (
-        <p role="status" className="mx-auto mb-6 max-w-xl rounded-xl bg-white p-4 text-center font-medium text-brand">{cadastroMsg ?? expiredMessage}</p>
+        <p role="status" className="mx-auto mb-6 max-w-xl rounded-box bg-white p-4 text-center font-medium text-brand">{cadastroMsg ?? expiredMessage}</p>
       )}
       <div className="grid gap-14 md:grid-cols-2">
         <form onSubmit={submit} noValidate>
           <h3 className="mb-4 text-xl font-extrabold">Já tem conta? Entre.</h3>
           <FormError message={formError} />
-          <Field label="CNPJ" value={identificador} placeholder="00.000.000/0000-00" autoComplete="username"
-            autoCapitalize="none" spellCheck={false} onChange={(e) => onChange(e.target.value)} error={errors.identificador} />
+          <Field label="CNPJ" value={identificador} placeholder="00.000.000/0000-00" type="text" inputMode="text" autoComplete="username"
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={254}
+            onChange={(e) => setIdentificador(e.target.value)}
+            onBlur={(e) => setIdentificador(formatarIdentificadorAoSair(e.target.value))}
+            error={errors.identificador} />
           <PasswordField label="Senha" value={senha} placeholder="Senha" autoComplete="current-password"
             onChange={(e) => setSenha(e.target.value)} error={errors.senha} />
           <div className="my-4 text-sm text-muted">
@@ -111,7 +124,7 @@ export default function Login() {
                 <button type="button" onClick={() => setEsqueci(true)} className="font-extrabold text-brand hover:underline">Peça uma nova senha</button>
               </p>
             ) : respostaEsqueci ? (
-              <div role="status" className="rounded-xl bg-green-100 p-3 text-green-800">
+              <div role="status" className="rounded-box bg-green-100 p-3 text-green-800">
                 <p className="font-extrabold">{respostaEsqueci}</p>
                 {config?.whatsapp && (
                   <p className="mt-1">
@@ -121,7 +134,7 @@ export default function Login() {
                 )}
               </div>
             ) : (
-              <div className="rounded-xl border border-black/10 p-3">
+              <div className="rounded-box border border-black/10 p-3">
                 <p className="font-extrabold text-ink">Esqueceu a senha?</p>
                 <p className="mb-1">Informe o CNPJ da sua empresa. A equipe da Mantiqueira recebe o seu pedido e envia um link para você criar uma nova senha.</p>
                 <Field label="CNPJ da empresa" value={cnpjEsqueci} placeholder="00.000.000/0000-00" autoCapitalize="characters" spellCheck={false}

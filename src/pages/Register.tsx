@@ -115,7 +115,7 @@ export default function Register() {
       <Logo variante="vertical" className="mb-4 h-24" />
       <h2 className="text-3xl font-extrabold">Criar conta</h2>
       <p className="mb-8 text-muted">Cadastro para lojistas. Já tem conta? <Link to="/entrar" className="font-extrabold text-brand">Entrar</Link></p>
-      <form onSubmit={submit} noValidate className="rounded-3xl border border-black/10 bg-white p-6 shadow-lg">
+      <form onSubmit={submit} noValidate className="rounded-panel border border-black/10 bg-white p-6 shadow-lg">
         <FormError message={formError} />
         <h3 className="font-extrabold">Empresa e responsável</h3>
         <div className="grid gap-x-4 sm:grid-cols-2">
@@ -123,7 +123,7 @@ export default function Register() {
             value={form.cnpj} onChange={set('cnpj')} error={errors.cnpj} />
           {empresa?.kind === 'loading' && <p role="status" className="mt-1 text-sm text-muted sm:col-span-2">Consultando a Receita Federal...</p>}
           {empresa?.kind === 'ok' && (
-            <p role="status" className={`mt-2 rounded-xl p-3 text-sm sm:col-span-2 ${empresa.empresa.situacao === 'ATIVA' ? 'bg-green-50 text-green-800' : 'bg-accent/10 text-accent'}`}>
+            <p role="status" className={`mt-2 rounded-box p-3 text-sm sm:col-span-2 ${empresa.empresa.situacao === 'ATIVA' ? 'bg-green-50 text-green-800' : 'bg-accent/10 text-accent'}`}>
               <b>{empresa.empresa.razao_social}</b>
               {empresa.empresa.nome_fantasia && empresa.empresa.nome_fantasia !== empresa.empresa.razao_social && <> ({empresa.empresa.nome_fantasia})</>}
               {empresa.empresa.cidade && <> · {empresa.empresa.cidade}/{empresa.empresa.estado}</>}
@@ -135,7 +135,7 @@ export default function Register() {
             </p>
           )}
           {empresa?.kind === 'nao-encontrado' && (
-            <p role="status" className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">
+            <p role="status" className="mt-2 rounded-box bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">
               CNPJ não encontrado na Receita Federal.{' '}
               {temLetras ? 'Os CNPJs com letras são novos e a consulta pode ainda não conhecê-los: você pode continuar, e a equipe confere o cadastro.' : 'Confira os números digitados.'}
             </p>

@@ -4,7 +4,9 @@ import Button from '../../components/Button';
 import SectionHeader from '../../components/manager/SectionHeader';
 import { ErrorState, Loading } from '../../components/State';
 import { useApi } from '../../hooks/useApi';
-import { CONTATO_PADRAO } from '../../data/contato';
+import { CONTATO_PADRAO, EMPRESA_PADRAO, temContatoDeExemplo } from '../../data/contato';
+import { ConteudoRodape } from '../../components/Footer';
+import { formatCnpj, isValidCnpj } from '../../utils/cnpj';
 import { formatPhone } from '../../utils/format';
 import type { Configuracao } from '../../types';
 import { useConfigCard } from './useConfigCard';
@@ -31,6 +33,14 @@ const REGRAS: Regra[] = [
     chave: 'estoque_faixa_alta', label: 'Limite para mostrar ‘Mais de N disponíveis’', min: 1, max: 10_000,
     ajuda: 'Acima deste estoque, a loja mostra ‘Mais de N disponíveis’ em vez da quantidade exata.',
   },
+  {
+    chave: 'horas_pedido_parado', label: 'Horas para considerar um pedido parado', min: 1, max: 720,
+    ajuda: 'Um pedido sem mudar de andamento por este número de horas ganha a etiqueta ‘Parado’ e entra nos avisos do sino.',
+  },
+  {
+    chave: 'prazo_minimo_dias_uteis', label: 'Prazo mínimo de entrega em dias úteis', min: 1, max: 15,
+    ajuda: 'No checkout, o cliente só pode escolher datas de entrega a partir deste número de dias úteis.',
+  },
 ];
 const CHAVES = REGRAS.map((r) => r.chave);
 const porChave = Object.fromEntries(REGRAS.map((r) => [r.chave, r]));
@@ -40,7 +50,7 @@ export default function Configuracoes() {
   const { data, loading, error, reload } = useApi(() => api.get<{ configuracoes: Configuracao[] }>('/configuracoes'), []);
   return (
     <>
-      <SectionHeader title="Configurações" subtitle="Regras do sistema e informações públicas da loja." />
+      <SectionHeader title="Configurações" />
       {loading && <Loading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
@@ -78,7 +88,7 @@ function RulesCard({ configs }: { configs: Configuracao[] }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-2xl rounded-2xl border border-black/10 bg-white p-5">
+    <form onSubmit={submit} noValidate className="max-w-2xl rounded-card border border-black/10 bg-white p-5">
       <h3 className="font-extrabold">Regras do sistema</h3>
       <div className="mt-4 grid gap-4">
         {REGRAS.map((r) => (
@@ -86,7 +96,7 @@ function RulesCard({ configs }: { configs: Configuracao[] }) {
             <label htmlFor={`cfg-${r.chave}`} className="mb-1 block text-sm text-muted">{r.label}</label>
             <input id={`cfg-${r.chave}`} type="number" inputMode="numeric" step={1} min={r.min} max={r.max} value={card.valores[r.chave]}
               onChange={(e) => card.alterar(r.chave, e.target.value)} aria-invalid={!!card.erros[r.chave]} aria-describedby={`cfg-${r.chave}-ajuda`}
-              className="campo h-11 w-full max-w-xs rounded-xl border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
+              className="campo h-11 w-full max-w-xs rounded-control border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
             <div id={`cfg-${r.chave}-ajuda`} className="mt-1 text-xs leading-5">
               {card.erros[r.chave] ? <p role="alert" className="text-accent">{card.erros[r.chave]}</p> : <p className="text-muted">{r.ajuda}</p>}
             </div>
@@ -108,7 +118,12 @@ const CONTATOS = [
   { chave: 'telefone_contato', label: 'Telefone de contato', placeholder: '(19) 3638-1010', padrao: CONTATO_PADRAO.telefone, extra: '', dica: '' },
   { chave: 'email_contato', label: 'E-mail de contato', placeholder: 'ecommerce@dmantiqueira.com.br', padrao: CONTATO_PADRAO.email, extra: '', dica: '' },
   { chave: 'horario_atendimento', label: 'Horário de atendimento', placeholder: 'Seg a sex, das 7h45 às 18h00', padrao: CONTATO_PADRAO.horario, extra: '', dica: '' },
-];
+  { chave: 'nome_empresa', label: 'Nome da empresa (razão social no rodapé)', placeholder: EMPRESA_PADRAO, padrao: EMPRESA_PADRAO, extra: '', dica: '' },
+  { chave: 'endereco_empresa', label: 'Endereço', placeholder: 'Rua, número, bairro, cidade - UF', padrao: '', extra: '', dica: '', opcional: true },
+  { chave: 'cnpj_empresa', label: 'CNPJ', placeholder: '00.000.000/0000-00', padrao: '', extra: '', dica: '', opcional: true },
+  { chave: 'instagram_url', label: 'Instagram', placeholder: 'https://instagram.com/perfil', padrao: '', extra: '', dica: '', opcional: true },
+] as { chave: string; label: string; placeholder: string; padrao: string; extra: string; dica: string; opcional?: boolean }[];
+const INSTAGRAM_RE = /^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]+\/?$/;
 const AVISO_MAX = 200;
 const HORARIO_MAX = 200;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -122,10 +137,18 @@ function validarContato(chave: string, texto: string): string {
   if (chave === 'telefone_contato') return digitos.length >= 10 && digitos.length <= 11 ? '' : 'O telefone deve ter de 10 a 11 dígitos, com DDD.';
   if (chave === 'email_contato') return EMAIL_RE.test(t) && t.length <= 100 ? '' : 'Informe um e-mail válido.';
   if (chave === 'horario_atendimento') return t.length <= HORARIO_MAX ? '' : `O horário pode ter até ${HORARIO_MAX} caracteres.`;
+  if (chave === 'nome_empresa' || chave === 'endereco_empresa') {
+    const max = chave === 'nome_empresa' ? 120 : 200;
+    if (/[<>]/.test(t)) return 'Use só texto (sem os caracteres < e >).';
+    return t.length <= max ? '' : `Até ${max} caracteres.`;
+  }
+  if (chave === 'cnpj_empresa') return isValidCnpj(t) ? '' : 'Informe um CNPJ válido.';
+  if (chave === 'instagram_url') return INSTAGRAM_RE.test(t) ? '' : 'Use o link do perfil: https://instagram.com/perfil.';
   return '';
 }
 
-const paraCampoConfig = (chave: string, valor: Configuracao['valor']) => (valor == null ? '' : chave === 'telefone_contato' ? formatPhone(String(valor)) : String(valor));
+const paraCampoConfig = (chave: string, valor: Configuracao['valor']) => (valor == null ? ''
+  : chave === 'telefone_contato' ? formatPhone(String(valor)) : chave === 'cnpj_empresa' ? formatCnpj(String(valor)) : String(valor));
 const paraApiConfig = (_chave: string, texto: string) => (texto.trim() === '' ? null : texto.trim());
 
 function CardActions({ alterou, salvando, onDiscard }: { alterou: boolean; salvando: boolean; onDiscard: () => void }) {
@@ -145,9 +168,11 @@ function ContactCard({ configs }: { configs: Configuracao[] }) {
   };
   const digitos = card.base.whatsapp.replace(/\D/g, '');
   const testarWhats = digitos.length >= 12 && digitos.length <= 13;
+  const exemplo = temContatoDeExemplo(card.valores);
   return (
-    <form onSubmit={submit} noValidate className="rounded-2xl border border-black/10 bg-white p-5">
-      <h3 className="font-extrabold">Contato público</h3>
+    <form onSubmit={submit} noValidate className="rounded-card border border-black/10 bg-white p-5">
+      <h3 className="font-extrabold">Contato público e rodapé</h3>
+      {exemplo && <p role="note" className="mt-2 rounded-box bg-amber-100 px-3 py-2 text-sm text-amber-800">Estes contatos são de exemplo. Troque pelos reais.</p>}
       <div className="mt-4 grid gap-4">
         {CONTATOS.map((c) => (
           <div key={c.chave}>
@@ -159,14 +184,18 @@ function ContactCard({ configs }: { configs: Configuracao[] }) {
             </div>
             <input id={`ct-${c.chave}`} type="text" value={card.valores[c.chave]} placeholder={c.placeholder} aria-invalid={!!card.erros[c.chave]} aria-describedby={`ct-${c.chave}-ajuda`}
               onChange={(e) => card.alterar(c.chave, e.target.value)}
-              className="campo h-11 w-full min-w-0 rounded-xl border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
+              className="campo h-11 w-full min-w-0 rounded-control border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
             <div id={`ct-${c.chave}-ajuda`} className="mt-1 text-xs leading-5">
               {card.erros[c.chave] ? <p role="alert" className="text-accent">{card.erros[c.chave]}</p> : (
-                <p className="text-muted">{c.dica ? `${c.dica} ` : ''}Deixe vazio para usar o padrão da empresa: {c.padrao}{c.extra}</p>
+                <p className="text-muted">{c.dica ? `${c.dica} ` : ''}{c.opcional ? 'Opcional: só aparece no rodapé quando preenchido.' : <>Deixe vazio para usar o padrão da empresa: {c.padrao}{c.extra}</>}</p>
               )}
             </div>
           </div>
         ))}
+      </div>
+      <p className="mb-1 mt-5 text-sm text-muted">Pré-visualização do rodapé</p>
+      <div data-testid="previa-rodape" className="overflow-hidden rounded-box bg-brand px-4 py-6 text-center text-xs text-white">
+        <ConteudoRodape config={Object.fromEntries(Object.entries(card.valores).map(([k, v]) => [k, card.erros[k] ? null : paraApiConfig(k, v)]))} />
       </div>
       <CardActions alterou={card.alterou} salvando={card.salvando} onDiscard={card.descartar} />
     </form>
@@ -184,10 +213,10 @@ function NoticeCard({ configs }: { configs: Configuracao[] }) {
   };
   const texto = card.valores.aviso_topo;
   return (
-    <form onSubmit={submit} noValidate className="rounded-2xl border border-black/10 bg-white p-5">
+    <form onSubmit={submit} noValidate className="rounded-card border border-black/10 bg-white p-5">
       <h3 className="font-extrabold">Aviso do topo</h3>
       <p className="mb-1 mt-4 text-sm text-muted">Pré-visualização</p>
-      <div className="overflow-hidden rounded-xl border border-black/10">
+      <div className="overflow-hidden rounded-box border border-black/10">
         {texto.trim() ? (
           <p data-testid="previa-aviso" className="bg-brand-dark px-5 py-2 text-center text-sm font-medium text-white">{texto}</p>
         ) : (
@@ -197,7 +226,7 @@ function NoticeCard({ configs }: { configs: Configuracao[] }) {
       <label htmlFor="ct-aviso_topo" className="mb-1 mt-4 block text-sm text-muted">Texto do aviso</label>
       <input id="ct-aviso_topo" type="text" value={texto} maxLength={AVISO_MAX} placeholder="Ex.: Entregas normais no feriado" aria-invalid={!!card.erros.aviso_topo}
         aria-describedby="ct-aviso_topo-ajuda" onChange={(e) => card.alterar('aviso_topo', e.target.value)}
-        className="campo h-11 w-full min-w-0 rounded-xl border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
+        className="campo h-11 w-full min-w-0 rounded-control border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand" />
       <div id="ct-aviso_topo-ajuda" className="mt-1 flex justify-between gap-3 text-xs leading-5">
         {card.erros.aviso_topo ? <p role="alert" className="text-accent">{card.erros.aviso_topo}</p> : <p className="text-muted">Faixa exibida acima do cabeçalho da loja. Deixe vazio para esconder.</p>}
         <span className="shrink-0 text-muted">{texto.length}/{AVISO_MAX}</span>

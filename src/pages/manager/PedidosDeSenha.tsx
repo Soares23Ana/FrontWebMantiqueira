@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError, errorMessage } from '../../api/client';
 import Button from '../../components/Button';
 import Modal from '../../components/manager/Modal';
@@ -73,7 +73,7 @@ function PedidoItem({ pedido, onAbrir, onAtualizar }: { pedido: PedidoSenha; onA
   };
 
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white p-3 text-sm">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-box bg-white p-3 text-sm">
       <div className="min-w-48 flex-1">
         <button type="button" onClick={() => onAbrir(c.id_usuario)} className="text-left font-extrabold hover:underline">{c.nome_exibicao}</button>
         <span className="block text-muted">{c.cnpj ?? 'CNPJ não informado'}</span>
@@ -91,21 +91,21 @@ function PedidoItem({ pedido, onAbrir, onAtualizar }: { pedido: PedidoSenha; onA
 
       {envio && (
         <Modal title="Link de redefinição de senha" onClose={() => { setEnvio(null); onAtualizar(); }}>
-          {envio.aviso && <p role="alert" className="mb-3 rounded-xl bg-amber-100 p-3 text-sm font-medium text-amber-800">{envio.aviso}</p>}
-          <p className="rounded-xl bg-amber-100 p-3 text-sm font-medium text-amber-800">
+          {envio.aviso && <p role="alert" className="mb-3 rounded-box bg-amber-100 p-3 text-sm font-medium text-amber-800">{envio.aviso}</p>}
+          <p className="rounded-box bg-amber-100 p-3 text-sm font-medium text-amber-800">
             O link aparece só agora e vale até {formatDateTime(envio.expira_em)}. Se perder, gere outro: o anterior deixa de valer.
           </p>
           {envio.telefone_whatsapp && <p className="mt-3 text-sm text-muted">O WhatsApp foi aberto com a mensagem pronta. Se a janela não abriu, use o botão abaixo.</p>}
           <label className="mt-4 block text-sm">
             <span className="font-medium">Link para {c.nome_exibicao}</span>
             <input readOnly value={envio.link} onFocus={(e) => e.currentTarget.select()}
-              className="mt-1 w-full rounded-xl border border-black/10 bg-surface px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
+              className="mt-1 w-full rounded-control border border-black/10 bg-surface px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
           </label>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" variant="primary" className="px-4 py-2 text-sm" onClick={copiar}>{copiado ? 'Link copiado' : 'Copiar link'}</Button>
             {envio.telefone_whatsapp && (
               <a href={urlWhatsApp(envio.telefone_whatsapp, envio.mensagem)} target="_blank" rel="noopener noreferrer"
-                className="rounded-full bg-green-600 px-4 py-2 text-sm font-extrabold text-white hover:brightness-110">Enviar pelo WhatsApp</a>
+                className="rounded-cta bg-green-600 px-4 py-2 text-sm font-extrabold text-white hover:brightness-110">Enviar pelo WhatsApp</a>
             )}
           </div>
         </Modal>
@@ -116,12 +116,17 @@ function PedidoItem({ pedido, onAbrir, onAtualizar }: { pedido: PedidoSenha; onA
 
 // Clientes que pediram nova senha no login (POST /auth/redefinicao-senha/solicitar). "Enviar link" gera o link de uso
 // único, abre o WhatsApp no telefone do cliente com a mensagem pronta e dá o pedido como atendido.
-export function PedidosDeSenha({ onAbrir }: { onAbrir: (id: number) => void }) {
+// onTotal: avisa quantos pedidos pendentes há (chip "Com pedido de senha" da tela de Clientes).
+// mostrarVazio: com o chip ligado, mostra a seção mesmo sem pedidos.
+export function PedidosDeSenha({ onAbrir, onTotal, mostrarVazio = false }: { onAbrir: (id: number) => void; onTotal?: (n: number) => void; mostrarVazio?: boolean }) {
   const { data, reload } = useApi(() => api.get<{ pedidos: PedidoSenha[] }>('/redefinicoes-senha/pedidos', { status: 'pendente', limite: 100 }), []);
   const pedidos = (data?.pedidos ?? []).filter((p) => p.cliente);
-  if (pedidos.length === 0) return null;
+  useEffect(() => { if (data) onTotal?.(pedidos.length); }, [data, pedidos.length, onTotal]);
+  if (pedidos.length === 0) {
+    return mostrarVazio && data ? <p className="mb-5 rounded-card bg-white p-6 text-center text-muted">Nenhum cliente com pedido de nova senha agora.</p> : null;
+  }
   return (
-    <section aria-label="Pedidos de nova senha" className="mb-5 rounded-2xl border border-accent/40 bg-accent/10 p-4">
+    <section aria-label="Pedidos de nova senha" className="mb-5 rounded-card border border-accent/40 bg-accent/10 p-4">
       <h3 className="font-extrabold text-accent">Pedidos de nova senha ({pedidos.length})</h3>
       <p className="mb-3 text-sm text-muted">Estes clientes pediram uma nova senha no login. Clique em “Enviar link”: o link é gerado na hora e o WhatsApp abre no telefone do cliente, com a mensagem pronta. Se você não reconhece o pedido, use “Dispensar”.</p>
       <ul className="grid gap-2">

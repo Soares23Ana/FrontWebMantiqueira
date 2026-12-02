@@ -44,7 +44,7 @@ export default function Addresses() {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {data!.enderecos.map((e) => (
-          <div key={e.id_endereco} className={`rounded-2xl bg-white p-5 ${e.principal ? 'ring-2 ring-brand' : ''}`}>
+          <div key={e.id_endereco} className={`rounded-card bg-white p-5 ${e.principal ? 'ring-2 ring-brand' : ''}`}>
             {e.principal && <span className="text-xs font-extrabold uppercase text-brand">Principal</span>}
             <p className="font-extrabold">{e.logradouro}, {e.numero}{e.complemento ? ` – ${e.complemento}` : ''}</p>
             <p className="text-sm text-muted">{e.bairro} · {e.cidade}/{e.estado} · CEP {e.cep}</p>

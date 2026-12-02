@@ -24,32 +24,34 @@ Site de pedidos B2B da **Mantiqueira Distribuidora**, feito como Projeto Integra
 
 ### Loja do cliente
 
-- **Home dirigida pelo painel de conteúdo:** banners com destino (produto, categoria, marca, campanha ou link), pop-up, campanhas ativas com selo, destaques, aviso do topo e botão de WhatsApp.
-- **Catálogo:** busca sem acento com sugestões enquanto digita, filtros por categoria e subcategoria (2 níveis), marca, campanha e disponibilidade, ordenação e paginação. O estado fica no endereço da página, então o botão voltar do navegador funciona e o link pode ser compartilhado.
-- **Produto:** foto com zoom, descrição, destaques e quantidade que respeita a embalagem de venda (múltiplo de venda).
-- **Carrinho e favoritos:** só para cliente logado. Quem não entrou é levado para a tela de login ao tocar no coração, em "Adicionar ao carrinho" ou nos ícones de favoritos e carrinho, e volta para a página em que estava. Ficam salvos na conta (valem em qualquer computador) e mostram a faixa de estoque.
+- **Home dirigida pelo painel de conteúdo:** banners com destino (produto, categoria, marca, campanha ou link), pop-up, campanhas ativas com selo, destaques, aviso do topo e botão de WhatsApp. O cliente logado que já comprou vê a faixa **"Seus mais pedidos"** (com "Ver todos").
+- **Catálogo:** busca sem acento com sugestões enquanto digita, filtros por categoria e subcategoria (2 níveis), marca, campanha e disponibilidade, ordenação (inclusive **"Mais pedidos"**) e paginação. O cliente logado ainda tem o filtro **"Já comprei"** e a ordenação **"Meus mais pedidos"**. O estado fica no endereço da página, então o botão voltar do navegador funciona e o link pode ser compartilhado. No celular, a grade tem 2 colunas e os filtros abrem numa gaveta ("Filtrar", com "Aplicar" e "Limpar").
+- **Produto:** foto com zoom, descrição, destaques e quantidade que respeita a embalagem de venda (múltiplo de venda). O campo de quantidade aceita digitar e colar livremente; ao sair do campo (ou com Enter) arredonda para o múltiplo mais próximo e avisa ("Ajustamos para 120 (vendido em múltiplos de 12)"). Limite de 100.000 por item, como a API.
+- **Consulta aberta, compra com login:** catálogo, marcas e produtos são públicos. Carrinho, favoritos e checkout exigem login de cliente: quem não entrou é levado para a tela de login ao tocar no coração, em "Adicionar ao carrinho" ou nos ícones do cabeçalho (ou ao abrir `/carrinho`, `/favoritos` e `/checkout`), e volta para a página em que estava. Carrinho e favoritos ficam só na conta (valem em qualquer aparelho); nada fica guardado no navegador.
+- **Carrinho:** quantidade editável (além dos botões − e +), com a mesma regra do múltiplo. No celular, uma barra fixa "Ver carrinho (N itens)" aparece para o cliente com itens.
 - **Modo noturno:** botão de sol e lua no cabeçalho da loja e do gestor. Sem escolha salva, segue o tema do sistema; a escolha fica guardada no navegador.
-- **Cadastro e entrada:** login único por CNPJ ou e-mail. No cadastro, mostra o nome da empresa na Receita ao completar o CNPJ e preenche o endereço ao completar o CEP.
-- **Checkout:** escolha de endereço, data desejada e observação. Se algum item tiver problema, mostra todos de uma vez, com campo para escolher outra quantidade ou remover o item (a API não informa o estoque exato).
-- **Minha conta:** pedidos com linha do tempo e histórico, "Repetir pedido", cancelamento com motivo, perfil, endereços e troca de senha.
+- **Cadastro e entrada:** campo único rotulado "CNPJ", em texto livre (a máscara só entra ao sair do campo, se for um CNPJ válido). No cadastro, mostra o nome da empresa na Receita ao completar o CNPJ e preenche o endereço ao completar o CEP.
+- **Checkout:** escolha de endereço, data desejada (lista de dias úteis vinda da API, a partir do prazo mínimo, como "qui., 03/12", ou "Sem preferência") e observação. Se algum item tiver problema, mostra todos de uma vez. Sem estoque suficiente: "Não temos essa quantidade disponível agora. Reduza a quantidade ou fale com a equipe.", com campo começando no menor múltiplo de venda, "Remover" e o WhatsApp da loja (a API não informa o estoque exato).
+- **Minha conta:** pedidos com linha do tempo e histórico, "Repetir pedido", cancelamento com motivo, **notificações** (sino com o número de não lidas no cabeçalho e no menu da conta; abrir marca como lida; "Marcar todas como lidas"; link para o pedido), perfil, endereços e troca de senha.
 
 ### Área do gestor (`/gestor`)
 
 | Tela | O que a equipe faz |
 | --- | --- |
-| Painel | Vê pedidos pendentes, estoque baixo, clientes ativos, novos cadastros e alertas de reposição |
-| Pedidos | Busca e filtra, avança o andamento com observação, cancela com motivo obrigatório e exporta planilha; pedidos ainda não abertos ganham a etiqueta "Novo" (filtro "Só novos") e o selo do menu conta só esses |
-| Produtos | Abas sublinhadas, barra única de busca, categoria, estoque e ordenação, e chips de atenção "Repor estoque" e "Sem foto" que filtram a lista ("Repor estoque" e a opção "Últimas unidades" usam a mesma regra do selo do menu: ativo e estoque <= mínimo). Cadastra e edita com foto, categoria e subcategoria, ajusta o estoque com observação, vê o histórico e gerencia categorias (2 níveis) e marcas |
-| Importação | Envia planilha .xlsx ou CSV com modo simulação, relatório de erros por linha e histórico das sincronizações |
-| Clientes | Busca, filtra os novos de 7 dias, bloqueia acesso, corrige dados, define senha temporária, vê o carrinho atual, anota notas internas e consulta o histórico do cliente |
+| Painel | Cartões que abrem exatamente a lista que contam: **Aguardando separação** (`/gestor/pedidos?status=Aguardando Separação`), **Estoque baixo** (`?atencao=repor`), **Clientes ativos** (`/gestor/clientes?ativo=true`) e novos cadastros (`?novos=7`); pedidos para separar, alertas de reposição ("Gerenciar" abre "Repor estoque") e o card **Avisos** (a mesma lista do sino) |
+| Central de avisos | Sino no cabeçalho: o número é a **quantidade de avisos** (linhas), com a dica "N avisos". Cada linha traz número e motivo ("13 produtos para repor estoque", "4 pedidos parados", "73 produtos sem foto") e leva para a tela já filtrada (`/gestor/produtos?atencao=repor`, `?atencao=sem_foto`, `?atencao=sem_categoria`, `/gestor/pedidos?parado=true`, `/gestor/clientes?novos=7`, `/gestor/clientes?senha=pendente`, `/gestor/importacao?aba=mapas`). Linhas resolvidas somem. **"Marcar como vistos"** esconde o selo até surgir um aviso novo ou um aviso crescer (guardado no navegador, por usuário) |
+| Pedidos | Só o título. Faixa de etapas com nome e número grande (só "Aguardando Separação" ganha um destaque suave quando tem pedidos) e o cartão pequeno **Cancelados** no fim. **Etapa, "novos" e "parados" são visões exclusivas** (escolher uma desliga as outras); os selos "N novo(s)" e "N parados" explicam na dica o que contam (as horas vêm de `horas_pedido_parado`). Estado vazio "Nenhum pedido com esses filtros" com "Limpar filtros" (sem filtro: "Nenhum pedido ainda"); sem paginação quando não há itens. Avança o andamento (também direto na lista, com confirmação e ✓), cancela com motivo, exporta CSV, imprime e monta a **Lista de separação**; depois de avançar ou cancelar, oferece **"Avisar o cliente no WhatsApp?"**. Números da faixa e dos selos respeitam período e busca e se atualizam depois de avançar, cancelar ou abrir um pedido |
+| Produtos | Abas sublinhadas, barra única de busca (nome, SKU ou código de barras), categoria, estoque e ordenação, e chips de atenção "Repor estoque", "Sem foto" e "Sem categoria" com contagem ("Repor estoque" e a opção "Últimas unidades" usam a mesma regra do selo do menu: ativo e estoque <= mínimo; "Sem foto" e "Sem categoria" são filtros da API). "Exportar lista sem foto" baixa um CSV com SKU, código de barras, nome, marca e categoria. Cadastra e edita com foto, código de barras (EAN, 8 a 14 dígitos), categoria e subcategoria, ajusta o estoque com observação, vê o histórico, envia fotos em lote (ZIP com fotos nomeadas pelo SKU ou pelo código de barras) e gerencia categorias (2 níveis) e marcas |
+| Importação | Fluxo guiado em 4 passos (1. Enviar, 2. Conferir, 3. Ajustar, 4. Concluir), sem abas no topo. A conferência abre com o **semáforo** "Tudo certo / Atenção / Precisa de você" e os detalhes só ao clicar. Na prévia, a marca de cada linha mostra a origem pelo campo `origem_marca` (`planilha` = "da planilha"; `regra_nome`, ou o antigo `palavra_nome`, = "pela palavra no nome"; `mapa_fabricante` e `fabricante` = "pelo fabricante"; sem o campo, só a marca), e o resumo mostra "N marcas novas" (`marcas_criadas`) com os nomes quando vier `marcas_criadas_nomes`. Faixa amarela "N categorias ainda sem lugar no site" com "Resolver". No rodapé, **Traduções do sistema da empresa** (`?aba=mapas`: categorias sem lugar com escolha na linha, fabricantes, **marcas por palavra** e abreviações, ações no menu "⋯"; `&tipo=marcas-nome` abre direto as marcas por palavra) e **Importações anteriores** (`?aba=historico`). "ERP" virou "sistema da empresa" em todas as telas |
+| Clientes | Busca larga, Exportar (só o ícone), cartão "N clientes pediram nova senha" com **Ver pedidos**, chips com as contagens de `GET /clientes/contagens` (Todos, Novos (7 dias), Sem CNPJ validado, Com pedido de senha, Inativos), linha de resultado com "Limpar filtros" e filtros na URL (`busca`, `novos=7`, `sem_cnpj=true`, `senha=pendente`, `ativo=false` para o chip Inativos, `ativo=true` para "Só ativos", vindo do Painel, `ordenar`; o antigo `inativos=true` ainda funciona). O filtro de ativo é feito pelo servidor (`GET /clientes?ativo=`). Ações da linha no menu **"⋯"** (ver e editar, redefinir senha, bloquear/liberar), com ✓ e "Desfazer"; a linha bloqueada fica na lista, esmaecida e com "Inativo" |
 | Carrinhos abandonados | Vê quem deixou itens parados, chama pelo WhatsApp e registra o contato |
-| Conteúdo (CMS) | Edita banners (com destino) e o pop-up da página inicial, em abas sublinhadas. A aba "Blocos de texto" está escondida porque o site público ainda não tem página que exiba esses blocos; o código continua em `Cms.tsx`, e para reativar basta trocar `MOSTRAR_BLOCOS` para `true` |
+| Conteúdo (CMS) | Banners (com destino), pop-up e a aba **Página inicial**: abertura (título, subtítulo, botão com destino e 3 fotos flutuantes), faixa (título e 3 imagens), benefícios (3 itens) e **painéis de marca** (lista reordenável com setas, liga/desliga, texto de até 140 caracteres, foto enviada ou de um produto da marca e cor de uma paleta fechada). Cada seção tem pré-visualização, contador de caracteres, "Salvar" com confirmação e "Restaurar padrão"; campo vazio usa o texto padrão do código. A aba "Blocos de texto" continua escondida (`MOSTRAR_BLOCOS` em `Cms.tsx`) |
 | Campanhas | Cria selo, período e produtos, e encerra campanhas |
-| Métricas | Vê visitantes, buscas, funil de compra, produtos mais vistos e pedidos, cliques e pedidos por dia, e clientes sem comprar |
+| Métricas | Atalhos de período (Hoje, 7, 30 e 90 dias, Este mês, Personalizado), comparação "▲ x% vs. período anterior" (datas na dica), um menu **Exportar** com os 4 CSVs, blocos na ordem: números, funil, pedidos por dia, "Precisa de ação" (clientes sem comprar, produtos parados, buscas sem resultado), mais pedidos e mais vistos, banners/campanhas e ciclo do pedido. "Sem dados no período" quando vazio; nomes longos cortados com o nome inteiro na dica |
 | Equipe | Cria e desativa usuários da equipe (só para quem tem a marca de gerenciar a equipe) e gera o link de redefinição de senha dentro da janela "Editar usuário" (não para a própria conta nem para usuário inativo) |
 | Atividade da equipe | Consulta o registro de auditoria (`GET /auditoria`): quem fez o quê e quando, com filtro por tipo de item e por período, e o resumo "campo: antes → depois". Pedidos de nova senha feitos pelo cliente aparecem como "Cliente (pelo site)" e ações do terminal do servidor como "Servidor (terminal)" |
-| Saúde do sistema | Vê o banco, as tarefas automáticas e as últimas sincronizações |
-| Configurações | Regras internas do sistema (meta de reposição, dias para considerar um carrinho abandonado e limite para mostrar "Mais de N disponíveis") e as informações públicas da loja: WhatsApp (com "Testar no WhatsApp"), telefone, e-mail, horário e aviso do topo com pré-visualização (grupo Sistema do menu) |
+| Saúde do sistema | Estado geral, três cartões (Banco, Fotos, Tarefas), avisos só quando existem, **Tarefas automáticas** em linhas simples (ponto verde/amarelo/vermelho, nome em português, frequência lida da expressão do servidor, "Última vez: hoje 03:00 · resultado curto · Próxima: 04:00" no horário de Brasília, "Detalhes" recolhido com a descrição e o resultado completo) e as 5 sincronizações mais recentes com "Ver histórico completo" |
+| Configurações | Regras internas do sistema e as informações públicas da loja: WhatsApp (com "Testar no WhatsApp"), telefone, e-mail, horário e, opcionais, nome da empresa, endereço, CNPJ e Instagram, com **pré-visualização do rodapé** e o aviso "Estes contatos são de exemplo. Troque pelos reais." enquanto forem os do seed. Aviso do topo com pré-visualização |
 
 ## Tecnologias
 
@@ -114,7 +116,7 @@ Em produção, rode `npm run build` com `VITE_API_URL` definido e libere o ender
 
 ## Acessos de teste
 
-Criados por `npm run seed:dev` na API. A senha de todos é `Mantiqueira@2026`.
+Criados por `npm run seed:dev` na API. **A senha aparece no terminal ao rodar o seed** do back-end (ela não fica escrita neste repositório). Esses usuários são só para desenvolvimento: não use em produção.
 
 | Perfil | Login |
 | --- | --- |
@@ -122,7 +124,7 @@ Criados por `npm run seed:dev` na API. A senha de todos é `Mantiqueira@2026`.
 | Equipe (gerencia a equipe) | `admin@mantiqueira.com` |
 | Equipe | `gerente@mantiqueira.com` e `funcionario@mantiqueira.com` |
 
-A tela de entrada é única e neutra: não menciona a equipe. O mesmo campo aceita CNPJ (numérico ou com letras) ou e-mail, e a regra é só o `@`. Com `@` é e-mail e a pessoa vai para `/gestor`. Sem `@` é CNPJ e a pessoa vai para "Minha conta".
+A tela de entrada é única e neutra: o campo se chama "CNPJ" e não menciona a equipe nem e-mail. O campo é texto livre e a regra é só o `@`: com `@` é o e-mail da equipe e a pessoa vai para `/gestor`; sem `@` é CNPJ (numérico ou com letras, enviado só com letras maiúsculas e números) e a pessoa vai para "Minha conta". Erro de credencial tem sempre a mesma mensagem ("CNPJ ou senha incorretos.").
 
 ## Rotas
 
@@ -131,16 +133,21 @@ A tela de entrada é única e neutra: não menciona a equipe. O mesmo campo acei
 | `/` | Página inicial | Todos |
 | `/produtos` e `/categoria/:slug` | Catálogo com busca, filtros e páginas | Todos |
 | `/marca/:slug` e `/produto/:id` | Marca e produto | Todos |
-| `/favoritos` e `/carrinho` | Favoritos e carrinho | Todos |
 | `/entrar` e `/cadastro` | Entrada e criação de conta | Todos |
-| `/checkout` | Finalizar o pedido | Cliente |
-| `/minha-conta/pedidos`, `/perfil`, `/enderecos` e `/senha` | Área do cliente | Cliente |
+| `/favoritos`, `/carrinho` e `/checkout` | Favoritos, carrinho e finalizar o pedido | Cliente |
+| `/minha-conta/pedidos`, `/notificacoes`, `/perfil`, `/enderecos` e `/senha` | Área do cliente | Cliente |
 | `/produtos?campanha=...&subcategoria=...` | Catálogo filtrado por campanha ou subcategoria (os destinos de banner e pop-up apontam para cá) | Todos |
 | `/gestor` e `/gestor/...` | Área da equipe (inclui `/gestor/carrinhos`, os carrinhos abandonados) | Equipe |
 | `/gestor/equipe` | Gestão da equipe | Equipe com a marca de gerenciar a equipe |
 | `/gestor/atividade` | Atividade da equipe (auditoria) | Equipe |
+| `/gestor/pedidos/lista-separacao` | Lista de separação para imprimir (sem o menu do gestor) | Equipe |
+| `/gestor/pedidos/:id/imprimir` | Pedido para imprimir ou salvar em PDF (abre a impressão sozinha) | Equipe |
+| `/gestor/pedidos?parado=true`, `/gestor/produtos?atencao=repor`, `?atencao=sem_foto`, `?atencao=sem_categoria` e `/gestor/clientes?novos=7` | Telas já filtradas (destinos dos avisos do sino) | Equipe |
+| `/gestor/importacao` (`?aba=importar`, `?aba=mapas` ou `?aba=historico`) | Importação completa, mapas do ERP e histórico | Equipe |
 
-As rotas protegidas redirecionam: sem login, vão para `/entrar` e voltam depois (o caminho de volta só é aceito se for interno ao site; veja `src/utils/safeRedirect.ts`). Um cliente que abre `/gestor` volta para a página inicial.
+As rotas protegidas redirecionam: sem login, vão para `/entrar` e voltam depois (o caminho de volta só é aceito se for interno ao site; veja `src/utils/safeRedirect.ts`). Um cliente que abre `/gestor` volta para a página inicial, e alguém da equipe que abre carrinho, favoritos ou checkout vai para `/gestor`.
+
+As telas do gestor são carregadas sob demanda (`React.lazy` em `src/pages/manager/routes.tsx`): quem usa só a loja não baixa o código do painel.
 
 ## Como o front conversa com a API
 
@@ -156,24 +163,24 @@ flowchart LR
 - **Validação em dois lugares:** a tela confere o que dá para saber sem perguntar (campo vazio, CNPJ com dígito errado, senhas diferentes), e a API confere as regras do negócio. Os erros por campo aparecem embaixo do campo certo.
 - **Cada resposta tem um comportamento:** 401 leva ao login com "Sua sessão expirou", 409 com itens indisponíveis mostra a lista para ajustar, 422 marca os campos, 429 pede para esperar e 503 deixa a pessoa seguir à mão.
 - **Três estados em toda tela que busca dados:** carregando, erro com botão "Tentar de novo" e lista vazia com uma frase clara.
-- **A tela se atualiza sozinha** depois de cada operação: contador do carrinho, histórico do pedido, selos do menu do gestor e listas recarregadas.
+- **A tela se atualiza sozinha** depois de cada operação: contador do carrinho, histórico do pedido, selos do menu do gestor e listas recarregadas. Os contadores (sino do cliente, selos e sino do gestor) são consultados de novo ao trocar de página, sem consultas repetidas no tempo.
 
 ## Estrutura do projeto
 
 ```text
 src/
 ├── api/client.ts          chamadas à API, token, erros e endereços de imagem
-├── context/               sessão (Auth), carrinho e favoritos (Cart), dados públicos (Store) e avisos (Toast)
-├── hooks/useApi.ts        carregando, erro e recarregar de cada chamada
+├── context/               sessão (Auth), carrinho e favoritos (Cart), dados públicos (Store), avisos rápidos (Toast) e notificações do cliente (Notifications)
+├── hooks/                 useApi (carregando, erro e recarregar), useMediaQuery (celular x computador) e useScroll (efeitos de rolagem)
 ├── pages/                 telas da loja
 │   ├── account/           Minha conta
-│   └── manager/           telas do gestor
+│   └── manager/           telas do gestor (importacao/: assistente, prévia, pendências, confirmar, mapas do ERP e histórico)
 ├── components/            peças reutilizáveis (cabeçalho, cartão de produto, campos de formulário)
 │   └── manager/           peças do gestor (menu lateral, tabelas, janelas, paginação)
 ├── data/brands.ts         texto editorial das páginas de marca (o id é o slug da marca na API)
-├── utils/                 CNPJ, datas, telefone, CEP, planilhas e avisos de métricas
+├── utils/                 CNPJ, datas, telefone, CEP, planilhas (csv), quantidade (múltiplo de venda), WhatsApp, comparação de métricas e rótulos da importação
 └── types.ts               tipos no formato da API
-public/img/                fotos dos produtos de exemplo e logotipo
+public/img/                fotos dos produtos de exemplo, logotipo e sem-foto.svg (imagem padrão)
 ```
 
 ## Decisões do projeto
@@ -187,19 +194,40 @@ public/img/                fotos dos produtos de exemplo e logotipo
 - **Pedido sem duplicar:** o checkout envia uma `Idempotency-Key` (uma por abertura da tela). Um reenvio devolve o mesmo pedido.
 - **Troca de senha encerra a sessão:** a API invalida os tokens anteriores, e o front leva de volta ao login com um aviso.
 - **Sessão de 8 horas.** Qualquer resposta 401 leva ao login com o aviso de sessão expirada.
-- **Novos cadastros no gestor** (selo no menu, card no painel e filtro "Novos (7 dias)") servem só para consulta: não há aprovação de cadastro.
+- **Valores financeiros fora do escopo:** nenhuma tela mostra preço, total em dinheiro, frete ou pedido mínimo.
+- **Cadastro automático, sem aprovação:** a conta do cliente vale assim que é criada. Os novos cadastros no gestor (selo no menu, card no painel, aviso do sino e filtro "Novos (7 dias)") servem só para consulta; a equipe pode bloquear qualquer conta.
+- **Carrinho, favoritos e pedido só com login:** visitante consulta o catálogo, mas para guardar itens ou pedir precisa entrar com o CNPJ. Nada de carrinho de visitante no navegador.
+- **Aviso ao cliente em duas camadas:** (1) notificação no site, em "Minha conta" (criada pela API a cada mudança do pedido); (2) WhatsApp semiautomático: depois de avançar ou cancelar, a equipe toca em "Avisar no WhatsApp" e o WhatsApp do cliente abre com a mensagem pronta; quem envia é a pessoa da equipe. O pedido guarda se o cliente já foi avisado.
+- **Evolução futura:** usar a API oficial do WhatsApp (WhatsApp Business Platform) para enviar os avisos sem precisar abrir o WhatsApp à mão.
+- **Na importação, a planilha da empresa manda:** o que está preenchido substitui o que o site tem; célula vazia nunca apaga nada. A subcategoria da planilha vale; sem ela, o mapa do ERP deduz.
+- **Pendências não travam a importação:** categorias e fabricantes sem mapa e abreviações não revisadas podem ficar para depois. Os produtos entram assim mesmo, e os que ficarem sem categoria aparecem nos avisos do painel.
+- **Nada é gravado antes de confirmar:** a prévia é uma simulação. Só "Importar agora" grava.
+- **Desfazer só mexe no catálogo:** volta os dados dos produtos e remove produtos e fotos criados pela importação. O estoque não é alterado.
+- **Produto sem foto aparece com a imagem padrão** (`public/img/sem-foto.svg`, neutra nos dois temas) na loja e no gestor, onde ganha também o selo "Sem foto" e o aviso no sino.
+- **Cantos arredondados centralizados:** os raios são tokens do tema em `src/index.css` (`rounded-panel` 16px, `rounded-card` 12px, `rounded-box` 10px, `rounded-control` 8px, `rounded-cta` 10px, `rounded-pill` para chips e selos, `rounded-t-section` 1.5rem na página inicial). Ícones e botões redondos continuam `rounded-full`. O raio de dentro nunca passa o de fora.
+- **Barra de filtros do gestor** (`src/components/manager/ManagerFilterBar.tsx`): busca, botão Filtros (popover no computador, gaveta no celular, com Aplicar e Limpar), ordenação, menu Exportar, chips de atenção (uma opção por vez) e etiquetas removíveis. Usada em Produtos, Pedidos (faixa de etapas com `GET /pedidos/contagens`, selos de novos e parados, botão Período com atalhos; filtros na URL sem histórico: `status`, `busca`, `periodo` = hoje/7d/30d/mes/personalizado com `de`/`ate`, `novos=1`, `parado=true`) e Clientes (chips Todos, Novos (7 dias), Sem CNPJ validado, Com pedido de senha; filtros na URL: `busca`, `novos=7`, `sem_cnpj=true`, `senha=pendente`, `ordenar`). A API de clientes não filtra por pedido de senha: esse chip mostra a lista de `/redefinicoes-senha/pedidos` no lugar da tabela.
+- **Selo de notificação único** (`src/components/manager/Badge.tsx`): número centralizado, largura mínima, "99+" a partir de 100, nunca com 0, com `title` e `aria-label` completos ("3 pedidos novos"). **Vermelho = novidade** desde a última visita (pedidos não abertos, produtos novos para repor, avisos novos); **laranja = pendência** que continua até alguém tratar (pedidos de nova senha, carrinhos sem contato). O selo de **Produtos** guarda no navegador (por usuário) a última contagem vista: some ao entrar em Produtos e volta só com a diferença ("+2"); dentro da tela, o chip "Repor estoque" mostra o total. Os chips de filtro continuam mostrando a contagem, inclusive 0 (são contagens de filtro, não selos de notificação).
+- **Retorno das ações rápidas** (`src/hooks/useAcao.ts` e `ToggleSalvando`): a tela muda na hora, mostra "salvando" e um ✓ por 1,5 s, trava enquanto salva, oferece "Desfazer" no aviso e, se o servidor recusar, volta como estava com a mensagem de erro. A linha desativada fica na lista, esmaecida e com "Inativo", até recarregar ou trocar o filtro.
+- **Ajuda por tela** (`src/data/ajuda.ts` e o botão "?" do canto): as explicações saíram de baixo dos títulos e foram para um painel com acordeão acessível (setas, Home/End, Esc).
+- **Contagens à prova de resposta estranha** (`src/utils/contagens.ts`): `GET /pedidos/contagens` (`{ por_status, total, novos, parados }`) e `GET /clientes/contagens` (`{ total, novos_7_dias, sem_cnpj, com_pedido_senha, inativos }`) são conferidas antes de usar. Números em texto viram número e etapa ausente conta 0. Resposta ausente, com erro ou fora do formato esconde os números (faixa com "—", chips e selos sem número) e mostra "Não deu para carregar os números. Tentar de novo"; a lista continua funcionando.
+- **Página inicial editável sem piscar:** a loja guarda no navegador a última versão dos blocos `home.*` e mostra na hora; na primeira visita, as seções esperam a resposta (no máximo 800 ms) antes de aparecer. Sem bloco, valem os textos e fotos do código (`src/data/paginaInicial.ts` e `src/data/brands.ts`).
+- **Celular sem mudar o computador:** as melhorias de celular usam as classes base do Tailwind para o celular e `md:` para manter exatamente o layout de computador. Os efeitos de rolagem (parallax e zoom) só rodam no computador e são desligados quando o sistema pede "menos movimento".
 
 ## Limitações conhecidas
 
-- O **texto das páginas de marca** (`src/data/brands.ts`) e os **textos de divulgação da página inicial** (como "frete grátis" e "pedido mínimo") ficam no código. Os de divulgação foram herdados do site original e precisam ser confirmados com a empresa.
-- Carrinho e favoritos exigem login: não existe mais carrinho nem lista de favoritos de visitante.
-- O front **não tem testes automáticos**. Foi conferido à mão contra a API, e o `npm run build` termina sem erros. Ainda falta testar no celular, em outros navegadores e o envio de planilha e de fotos pela tela.
-- Não há envio de e-mails nem recuperação de senha sozinha: quem esquece a senha chama a empresa pelo WhatsApp, e a equipe define uma senha temporária.
+- O **texto das páginas de marca** (`src/data/brands.ts`) fica no código; os textos e fotos da página inicial (abertura, faixa, benefícios e painéis de marca) agora são editáveis em Conteúdo > Página inicial, com os do código como padrão. As promessas herdadas do site original ("frete grátis em SP", "pedidos a partir de R$ 265,00" e "+ de 2.000 itens") foram trocadas por benefícios que o sistema tem de verdade; ainda assim, os textos novos precisam ser confirmados com a empresa.
+- Há **testes automáticos** com Vitest e Testing Library (`npm test`), que rodam sem o back-end, com a API simulada. Eles não substituem o teste manual contra a API de verdade, em celulares reais e em outros navegadores, nem o envio de planilha e de fotos pela tela.
+- **Sem envio de e-mails.** Recuperação de senha: na tela de entrar, o cliente informa o CNPJ em "Esqueceu a senha?"; a equipe vê o pedido no gestor e gera um link de uso único com validade, enviado pelo WhatsApp (ou define uma senha temporária). Não há recuperação sozinha por e-mail.
+- **Avisos ao cliente pelo WhatsApp não são automáticos:** a equipe precisa tocar em "Avisar no WhatsApp" e enviar a mensagem no próprio WhatsApp. A notificação no site é criada pela API.
+- **Filtro de ativo em Clientes depende do back:** o chip "Inativos" pede `GET /clientes?ativo=false` e o cartão "Clientes ativos" abre `?ativo=true`; o front não filtra no navegador. O `listarClientes` do back conferido ainda ignora `ativo`: até ele aceitar o parâmetro, as duas listas mostram todos os clientes.
+- **Marcas por palavra no nome:** a tela usa `GET/POST /mapas/marcas-nome` e `PUT/DELETE /mapas/marcas-nome/:id` (`{ palavra, id_marca, prioridade?, ativo?, aplicar_aos_produtos? }`), que ainda não existem no back conferido; até lá a sub-aba mostra o erro com "Tentar de novo".
+- A importação completa (telas da aba "Importar" e "Mapas do ERP") foi feita sobre o contrato combinado com o back-end; as rotas `/importacoes` e `/mapas` ainda precisam ser conferidas contra a API de verdade quando ela estiver pronta. Até lá, cada tela mostra o estado de erro com "Tentar de novo".
+- A lista de separação e a impressão do pedido usam a impressão do navegador ("Salvar como PDF"); não há geração de PDF no servidor.
 - As **fotos enviadas** pela equipe ficam no servidor da API. A ideia futura é guardá-las na nuvem.
 
 ## Documentação relacionada
 
-- **Guia do front-end** e **guia do back-end** (PDF do projeto): passo a passo, regras, testes e glossário em linguagem simples.
+- **Guia do front-end** e **guia do back-end** (PDF do projeto): passo a passo, regras, testes e glossário em linguagem simples. O que mudou desde a última versão do guia está em [`docs/ATUALIZACOES_GUIA.md`](docs/ATUALIZACOES_GUIA.md).
 - No repositório do back: `docs/API.md` (todos os endereços da API) e `docs/MAPA_FRONT_API.md` (cada tela e o endereço da API que ela usa).
 
 ## Equipe

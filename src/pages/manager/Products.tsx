@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, ApiError, errorMessage, fetchAllPages, imageUrl } from '../../api/client';
+import { api, ApiError, errorMessage, fetchAllPages, fotoProduto, temFoto } from '../../api/client';
+import type { Query } from '../../api/client';
 import Availability from '../../components/Availability';
 import Button from '../../components/Button';
 import Field, { SelectField, TextAreaField } from '../../components/Field';
@@ -11,16 +12,19 @@ import UnderlineTabs from '../../components/manager/UnderlineTabs';
 import IconButton from '../../components/manager/IconButton';
 import Modal from '../../components/manager/Modal';
 import Pagination from '../../components/manager/Pagination';
-import SearchBox from '../../components/manager/SearchBox';
+import ManagerFilterBar, { MenuAcoes, SELECT_BARRA } from '../../components/manager/ManagerFilterBar';
 import TableCard from '../../components/manager/TableCard';
 import Toggle from '../../components/manager/Toggle';
+import ToggleSalvando, { SeloInativo } from '../../components/manager/ToggleSalvando';
+import { useAcao } from '../../hooks/useAcao';
 import BulkPhotosModal from './BulkPhotosModal';
 import { ErrorState, FormError, Loading } from '../../components/State';
 import { useToast } from '../../context/ToastContext';
 import { useApi, useDebounced } from '../../hooks/useApi';
 import { downloadCsv } from '../../utils/csv';
 import { formatDateTime } from '../../utils/format';
-import type { Categoria, Marca, Movimentacao, Paginacao, Produto } from '../../types';
+import type { Categoria, Marca, Movimentacao, Paginacao, Produto, ProdutoSemFoto } from '../../types';
+import { nomeDe } from '../../utils/importacao';
 import { useManager } from './ManagerLayout';
 import Taxonomies from './Taxonomies';
 
@@ -49,22 +53,47 @@ export default function Products() {
 // produto ativo com estoque atual menor ou igual ao estoque mínimo.
 const estoqueBaixo = (p: Produto) => !!p.ativo && p.estoque !== undefined && p.estoque_minimo !== undefined && p.estoque <= p.estoque_minimo;
 
-type Cartao = 'semFoto';
+type Cartao = 'semFoto' | 'semCategoria';
+type Atencao = 'todos' | 'repor' | Cartao;
+// ?atencao= dos avisos do sino e da importação: repor (estoque baixo), sem_foto e sem_categoria.
+const CARTAO_DA_URL: Record<string, Cartao> = { sem_foto: 'semFoto', sem_categoria: 'semCategoria' };
+
+/** Selo discreto "Sem foto" das tabelas do gestor. */
+export function SeloSemFoto() {
+  return <span className="inline-block whitespace-nowrap rounded-pill bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Sem foto</span>;
+}
 
 function ProductList({ tabs }: { tabs: ReactNode }) {
   const toast = useToast();
   const { refreshCounters } = useManager();
-  const [params] = useSearchParams();
-  const initialDisp = (Object.keys(dispValue) as (keyof typeof dispValue)[]).find((k) => dispValue[k] === params.get('disponibilidade')) ?? 'Todos';
-  const [search, setSearch] = useState('');
+  const [params, setParams] = useSearchParams();
+  // ?atencao=repor (aviso "Estoque baixo" do sino) liga o chip "Repor estoque", que usa a mesma regra de ?disponibilidade=ultimas_unidades.
+  const atencao = params.get('atencao') ?? '';
+  const repor = atencao === 'repor';
+  const cartaoUrl = CARTAO_DA_URL[atencao] ?? null;
+  const initialDisp = repor ? 'Últimas unidades'
+    : (Object.keys(dispValue) as (keyof typeof dispValue)[]).find((k) => dispValue[k] === params.get('disponibilidade')) ?? 'Todos';
+  // O estado dos filtros também fica na URL (?busca, ?categoria, ?disponibilidade, ?inativos=nao, ?ordenar, ?atencao).
+  const [search, setSearch] = useState(params.get('busca') ?? '');
   const [disp, setDisp] = useState<(typeof dispOptions)[number]>(initialDisp);
-  const [categoria, setCategoria] = useState('');
-  const [inativos, setInativos] = useState(true);
-  const [ordenar, setOrdenar] = useState('nome');
+  const [categoria, setCategoria] = useState(params.get('categoria') ?? '');
+  const [inativos, setInativos] = useState(params.get('inativos') !== 'nao');
+  const [ordenar, setOrdenar] = useState(params.get('ordenar') ?? 'nome');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [cartao, setCartao] = useState<Cartao | null>(null);
-  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [cartao, setCartao] = useState<Cartao | null>(cartaoUrl);
+  // Já estava nesta tela e veio de novo pelo aviso: liga o filtro sem precisar recarregar.
+  useEffect(() => {
+    if (repor) {
+      setCartao(null);
+      setDisp('Últimas unidades');
+      setPage(1);
+    } else if (cartaoUrl) {
+      setCartao(cartaoUrl);
+      setDisp('Todos');
+      setPage(1);
+    }
+  }, [repor, cartaoUrl]);
   const busca = useDebounced(search.trim());
   const categorias = useApi(() => api.get<{ categorias: Categoria[] }>('/categorias', { incluir_inativos: true }), []);
   const marcas = useApi(() => api.get<{ marcas: Marca[] }>('/marcas', { incluir_inativos: true }), []);
@@ -72,24 +101,31 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
   // "Estoque baixo" é o cartão e também o chip "Últimas unidades": os dois usam a mesma regra do selo do menu.
   const baixo = cartao === null && disp === 'Últimas unidades';
   const mostrarInativos = inativos;
-  const filtros = { busca, categoria, disponibilidade: dispValue[disp], incluir_inativos: mostrarInativos || undefined, ordenar };
+  // "Sem foto" e "Sem categoria" são filtros da API (sem_foto=true / sem_categoria=true).
+  const filtros = {
+    busca, categoria, disponibilidade: dispValue[disp], incluir_inativos: mostrarInativos || undefined, ordenar,
+    sem_foto: cartao === 'semFoto' || undefined, sem_categoria: cartao === 'semCategoria' || undefined,
+  };
   // Contagem do catálogo, sem filtros: todos os cadastrados e os ativos (os que aparecem no site agora).
   const totalTodos = useApi(() => api.get<{ paginacao: Paginacao }>('/produtos', { incluir_inativos: true, pagina: 1, limite: 1 }), []);
   const totalAtivos = useApi(() => api.get<{ paginacao: Paginacao }>('/produtos', { pagina: 1, limite: 1 }), []);
-  // A API não tem filtro "sem foto" nem a regra do selo de estoque baixo: esses filtros vêm da lista completa do catálogo.
+  // Contagens dos chips "Sem foto" e "Sem categoria" (todo o catálogo, inclusive inativos).
+  const totalSemFoto = useApi(() => api.get<{ paginacao: Paginacao }>('/produtos', { incluir_inativos: true, sem_foto: true, pagina: 1, limite: 1 }), []);
+  const totalSemCategoria = useApi(() => api.get<{ paginacao: Paginacao }>('/produtos', { incluir_inativos: true, sem_categoria: true, pagina: 1, limite: 1 }), []);
+  // A API não tem a regra do selo de estoque baixo: esse filtro vem da lista completa do catálogo.
   const catalogo = useApi(() => fetchAllPages<Produto>('/produtos', 'produtos', { incluir_inativos: true }), []);
-  const local = cartao === 'semFoto' || baixo;
+  const local = baixo;
   const lista = useApi(
     () => api.get<{ produtos: Produto[]; paginacao: Paginacao }>('/produtos', { ...filtros, pagina: page, limite: pageSize }),
-    [busca, categoria, disp, mostrarInativos, ordenar, page, pageSize],
+    [busca, categoria, disp, mostrarInativos, ordenar, page, pageSize, cartao],
     !local,
   );
-  const semFoto = (catalogo.data ?? []).filter((p) => !p.imagem_url);
   const nTodos = totalTodos.data?.paginacao.total;
   const nAtivos = totalAtivos.data?.paginacao.total;
   const nInativos = nTodos !== undefined && nAtivos !== undefined ? nTodos - nAtivos : undefined;
   const nBaixo = catalogo.data ? catalogo.data.filter(estoqueBaixo).length : undefined;
-  const nSemFoto = catalogo.data ? semFoto.length : undefined;
+  const nSemFoto = totalSemFoto.data?.paginacao.total;
+  const nSemCategoria = totalSemCategoria.data?.paginacao.total;
 
   const [editing, setEditing] = useState<Produto | 'novo' | null>(null);
   const [stockOf, setStockOf] = useState<Produto | null>(null);
@@ -98,9 +134,9 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
 
   const resetPage = () => setPage(1);
   const termo = busca.toLowerCase();
-  const naBusca = (p: Produto) => !termo || [p.nome, p.sku, p.marca?.nome ?? ''].some((t) => t.toLowerCase().includes(termo));
+  const naBusca = (p: Produto) => !termo || [p.nome, p.sku, p.marca?.nome ?? '', p.codigo_barras ?? ''].some((t) => t.toLowerCase().includes(termo));
   const naCategoria = (p: Produto) => !categoria || [p.categoria, p.subcategoria].some((c) => c && c.slug === categoria);
-  const regraLocal = (p: Produto) => (cartao === 'semFoto' ? !p.imagem_url : estoqueBaixo(p));
+  const regraLocal = estoqueBaixo;
   const ordem = (a: Produto, b: Produto) => {
     if (ordenar === 'estoque') return (a.estoque ?? 0) - (b.estoque ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR');
     if (ordenar === 'estoque_desc') return (b.estoque ?? 0) - (a.estoque ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR');
@@ -113,40 +149,106 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
   const carregando = local ? catalogo.loading && !catalogo.data : lista.loading;
   const pronto = local ? Boolean(catalogo.data) : Boolean(lista.data);
   const vazio = cartao === 'semFoto' ? 'Nenhum produto sem foto com esses filtros.'
+    : cartao === 'semCategoria' ? 'Nenhum produto sem categoria com esses filtros.'
       : baixo ? 'Nenhum produto com estoque baixo com esses filtros.' : 'Nenhum produto encontrado.';
 
-  const clicarAlerta = (c: Cartao | 'baixo') => {
-    if (c === 'baixo') { setCartao(null); setDisp(disp === 'Últimas unidades' ? 'Todos' : 'Últimas unidades'); }
-    else { setCartao(cartao === c ? null : c); setDisp('Todos'); }
+  // Chips de atenção: uma opção por vez. "Repor estoque" é o mesmo filtro de "Últimas unidades" no Estoque.
+  const atencaoAtual: Atencao = cartao ?? (baixo ? 'repor' : 'todos');
+  const escolherAtencao = (v: Atencao) => {
+    const alvo = v === atencaoAtual ? 'todos' : v; // clicar de novo no chip ligado volta para "Todos"
+    if (alvo === 'todos') { setCartao(null); if (disp === 'Últimas unidades') setDisp('Todos'); }
+    else if (alvo === 'repor') { setCartao(null); setDisp('Últimas unidades'); }
+    else { setCartao(alvo); setDisp('Todos'); }
     resetPage();
   };
 
-  // Lista de SKUs sem foto: a empresa nomeia cada arquivo do ZIP com o SKU (ex.: 110606.jpg).
-  const baixarSemFoto = () => downloadCsv('produtos-sem-foto.csv', ['SKU', 'Produto', 'Marca', 'Nome do arquivo sugerido', 'Ativo'],
-    semFoto.map((p) => [p.sku, p.nome, p.marca?.nome ?? '', `${p.sku}.jpg`, p.ativo ? 'Sim' : 'Não']));
+  // Escreve os filtros na URL (sem criar histórico): dá para recarregar ou mandar o link com a lista já filtrada.
+  useEffect(() => {
+    const p = new URLSearchParams();
+    const at = cartao === 'semFoto' ? 'sem_foto' : cartao === 'semCategoria' ? 'sem_categoria' : baixo ? 'repor' : '';
+    if (at) p.set('atencao', at);
+    if (busca) p.set('busca', busca);
+    if (categoria) p.set('categoria', categoria);
+    if (cartao === null && (disp === 'Disponível' || disp === 'Indisponível')) p.set('disponibilidade', dispValue[disp]);
+    if (!inativos) p.set('inativos', 'nao');
+    if (ordenar !== 'nome') p.set('ordenar', ordenar);
+    if (p.toString() !== params.toString()) setParams(p, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busca, categoria, disp, inativos, ordenar, cartao]);
+
+  // Popover "Filtros": a pessoa mexe num rascunho e só "Aplicar" muda a lista.
+  const estoqueAtual = cartao === null ? disp : 'Todos';
+  const [rascunho, setRascunho] = useState({ categoria, disp: estoqueAtual, inativos });
+  const aplicarFiltros = () => {
+    setCategoria(rascunho.categoria);
+    if (rascunho.disp !== estoqueAtual) { setCartao(null); setDisp(rascunho.disp); }
+    setInativos(rascunho.inativos);
+    resetPage();
+  };
+  const limparPopover = () => {
+    setCategoria('');
+    if (cartao === null) setDisp('Todos');
+    setInativos(true);
+    resetPage();
+  };
+  const limparTudo = () => {
+    setSearch(''); setCategoria(''); setCartao(null); setDisp('Todos'); setInativos(true); resetPage();
+  };
+  const estoqueFiltro = cartao === null && (disp === 'Disponível' || disp === 'Indisponível');
+  const nFiltros = (categoria ? 1 : 0) + (estoqueFiltro ? 1 : 0) + (inativos ? 0 : 1);
+  const nomeCategoria = categorias.data?.categorias.find((c) => c.slug === categoria)?.nome ?? categoria;
+  const etiquetas = [
+    ...(busca ? [{ id: 'busca', rotulo: `Busca: “${busca}”`, onRemover: () => { setSearch(''); resetPage(); } }] : []),
+    ...(categoria ? [{ id: 'categoria', rotulo: `Categoria: ${nomeCategoria}`, onRemover: () => { setCategoria(''); resetPage(); } }] : []),
+    ...(estoqueFiltro ? [{ id: 'estoque', rotulo: `Estoque: ${disp.toLowerCase()}`, onRemover: () => { setDisp('Todos'); resetPage(); } }] : []),
+    ...(!inativos ? [{ id: 'inativos', rotulo: 'Oculta inativos', onRemover: () => { setInativos(true); resetPage(); } }] : []),
+  ];
+  const filtrando = nFiltros > 0 || !!busca || atencaoAtual !== 'todos';
+
+  // Lista dos produtos sem foto (GET /produtos/sem-foto): a empresa nomeia cada foto do ZIP com o SKU ou o código de barras.
+  const baixarSemFoto = async () => {
+    try {
+      const todos = await fetchAllPages<ProdutoSemFoto>('/produtos/sem-foto', 'produtos');
+      downloadCsv('produtos-sem-foto.csv', ['SKU', 'Código de barras', 'Nome', 'Marca', 'Categoria', 'Subcategoria'],
+        todos.map((p) => [p.sku, p.codigo_barras ?? '', p.nome, nomeDe(p.marca), nomeDe(p.categoria), nomeDe(p.subcategoria)]));
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    }
+  };
   const changed = () => {
     lista.reload();
     catalogo.reload();
+    totalSemFoto.reload();
+    totalSemCategoria.reload();
     totalTodos.reload();
     totalAtivos.reload();
     refreshCounters();
   };
 
-  const toggleActive = async (p: Produto, ativo: boolean) => {
-    try {
-      await api.patch(`/produtos/${p.id_produto}`, { ativo });
-      toast(ativo ? 'Produto ativado: voltou para a vitrine.' : 'Produto desativado: saiu da vitrine.');
-      changed();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
+  // Chave "Ativo": muda na hora e a linha fica na lista (esmaecida, com "Inativo") mesmo que não combine mais com o filtro;
+  // some só ao recarregar, trocar o filtro ou a página. Só os contadores são recarregados.
+  const acao = useAcao();
+  const marcarAtivo = (id: number, ativo: boolean) => {
+    const troca = (p: Produto) => (p.id_produto === id ? { ...p, ativo } : p);
+    lista.setData((d) => d && { ...d, produtos: d.produtos.map(troca) });
+    catalogo.setData((d) => d && d.map(troca));
+  };
+  const toggleActive = (p: Produto, ativo: boolean): void => {
+    void acao.executar(`produto-${p.id_produto}`, {
+      aplicar: () => marcarAtivo(p.id_produto, ativo),
+      reverter: () => marcarAtivo(p.id_produto, !ativo),
+      chamada: () => api.patch(`/produtos/${p.id_produto}`, { ativo }),
+      sucesso: ativo ? 'Produto ativado' : 'Produto desativado',
+      desfazer: () => toggleActive(p, !ativo),
+      depois: () => { totalTodos.reload(); totalAtivos.reload(); refreshCounters(); },
+    });
   };
 
   // CSV do catálogo sem preço (decisão do projeto: nada financeiro no sistema).
-  const exportCsv = async () => {
+  const exportCsv = async (arquivo = 'produtos.csv', query: Query = filtros, usarLocal = local) => {
     try {
-      const todos = local ? filtradosLocal : await fetchAllPages<Produto>('/produtos', 'produtos', filtros);
-      downloadCsv('produtos.csv', ['SKU', 'Produto', 'Categoria', 'Marca', 'Estoque', 'Estoque mínimo', 'Múltiplo de venda', 'Ativo'],
+      const todos = usarLocal ? filtradosLocal : await fetchAllPages<Produto>('/produtos', 'produtos', query);
+      downloadCsv(arquivo, ['SKU', 'Produto', 'Categoria', 'Marca', 'Estoque', 'Estoque mínimo', 'Múltiplo de venda', 'Ativo'],
         todos.map((p) => [p.sku, p.nome, [p.categoria?.nome, p.subcategoria?.nome].filter(Boolean).join(' / '), p.marca?.nome ?? '', p.estoque ?? '', p.estoque_minimo ?? '', p.multiplo_venda, p.ativo ? 'Sim' : 'Não']));
     } catch (e) {
       toast(errorMessage(e), 'error');
@@ -154,16 +256,17 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
   };
 
   const foco = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
-  const campo = `rounded-full border border-black/10 bg-white px-3 py-2.5 text-sm ${foco}`;
-  const chipAlerta = (ativo: boolean) => `inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium ring-1 transition ${foco} ${ativo ? 'bg-brand/10 text-brand ring-brand' : 'bg-white text-ink ring-black/10 hover:bg-black/5'}`;
-  const secundario = `inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium text-ink/80 transition hover:bg-black/5 ${foco}`;
+  const secundario = `inline-flex items-center gap-1 rounded-control px-3 py-2 text-sm font-medium text-ink/80 transition hover:bg-black/5 ${foco}`;
+  const ajuda = baixo ? 'Mostrando produtos com estoque no mínimo ou abaixo'
+    : cartao === 'semFoto' ? 'Mostrando produtos sem imagem'
+      : cartao === 'semCategoria' ? 'Mostrando produtos sem categoria' : null;
+  const plural = (n: number) => (n === 1 ? 'produto' : 'produtos');
   return (
     <>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-extrabold text-ink">Produtos</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={secundario} onClick={exportCsv}><Icon name="download" className="h-4 w-4" />Exportar</button>
             <button type="button" className={secundario} onClick={() => setBulkOpen(true)}><Icon name="upload" className="h-4 w-4" />Fotos em lote</button>
             <Button variant="accent" className={foco} onClick={() => setEditing('novo')}><Icon name="plus" className="mr-1 inline h-5 w-5 align-text-bottom" />Novo produto</Button>
           </div>
@@ -172,54 +275,74 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
         {tabs}
 
         <div role="tabpanel" id="painel-produtos" aria-labelledby="aba-0" className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <SearchBox value={search} onChange={(v) => { setSearch(v); resetPage(); }} placeholder="Buscar por nome, SKU, marca..." />
-            <button type="button" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos((v) => !v)} className={`${campo} sm:hidden`}>Filtros</button>
-            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm sm:order-last">
-              <Toggle checked={inativos} label="Mostrar inativos" onChange={(v) => { setInativos(v); resetPage(); }} />
-              Mostrar inativos
-            </label>
-            <div className={filtrosAbertos ? 'grid w-full grid-cols-2 gap-2 sm:contents' : 'hidden sm:contents'}>
-              <select value={categoria} onChange={(e) => { setCategoria(e.target.value); resetPage(); }} aria-label="Categoria" className={`${campo} shrink-0`}>
-                <option value="">Todas as categorias</option>
-                {categorias.data?.categorias.map((c) => <option key={c.id_categoria} value={c.slug}>{c.nome}</option>)}
-              </select>
-              <select value={cartao === null ? disp : 'Todos'} onChange={(e) => { setCartao(null); setDisp(e.target.value as (typeof dispOptions)[number]); resetPage(); }} aria-label="Estoque" className={`${campo} shrink-0`}>
-                {dispOptions.map((o) => <option key={o} value={o}>{o === 'Todos' ? 'Todos os estoques' : o}</option>)}
-              </select>
-              <select value={ordenar} onChange={(e) => setOrdenar(e.target.value)} aria-label="Ordenar" className={`${campo} col-span-2 shrink-0 sm:col-span-1`}>
+          <ManagerFilterBar<Atencao>
+            busca={{
+              valor: search, onChange: (v) => { setSearch(v); resetPage(); },
+              placeholder: 'Buscar por nome, SKU ou código de barras', placeholderCurto: 'Buscar produto, SKU ou EAN',
+            }}
+            filtros={{
+              ativos: nFiltros,
+              onAbrir: () => setRascunho({ categoria, disp: estoqueAtual, inativos }),
+              onAplicar: aplicarFiltros,
+              onLimpar: limparPopover,
+              conteudo: (
+                <>
+                  <label className="block text-sm font-medium text-ink">Categoria
+                    <select value={rascunho.categoria} onChange={(e) => setRascunho({ ...rascunho, categoria: e.target.value })} aria-label="Categoria" className={`${SELECT_BARRA} mt-1 w-full`}>
+                      <option value="">Todas as categorias</option>
+                      {categorias.data?.categorias.map((c) => <option key={c.id_categoria} value={c.slug}>{c.nome}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-medium text-ink">Estoque
+                    <select value={rascunho.disp} onChange={(e) => setRascunho({ ...rascunho, disp: e.target.value as (typeof dispOptions)[number] })} aria-label="Estoque" className={`${SELECT_BARRA} mt-1 w-full`}>
+                      {dispOptions.map((o) => <option key={o} value={o}>{o === 'Todos' ? 'Todos os estoques' : o}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap text-sm">
+                    <Toggle checked={rascunho.inativos} label="Mostrar inativos" onChange={(v) => setRascunho({ ...rascunho, inativos: v })} />
+                    Mostrar inativos
+                  </label>
+                </>
+              ),
+            }}
+            ordenacao={(
+              <select value={ordenar} onChange={(e) => setOrdenar(e.target.value)} aria-label="Ordenar" className={`${SELECT_BARRA} w-full md:w-auto`}>
                 <option value="nome">Nome (A–Z)</option>
                 <option value="estoque">Menor estoque</option>
                 <option value="estoque_desc">Maior estoque</option>
                 <option value="recentes">Mais recentes</option>
               </select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {(!!nBaixo || baixo) && (
-                <button type="button" aria-pressed={baixo} onClick={() => clicarAlerta('baixo')} className={chipAlerta(baixo)}>
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />Repor estoque <b>{nBaixo ?? 0}</b>
-                </button>
-              )}
-              {baixo && <span className="text-xs text-muted">Mostrando produtos com estoque no mínimo ou abaixo</span>}
-              {!!nSemFoto && (
-                <>
-                  <button type="button" aria-pressed={cartao === 'semFoto'} onClick={() => clicarAlerta('semFoto')} className={chipAlerta(cartao === 'semFoto')}>
-                    <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-600" />Sem foto <b>{nSemFoto}</b>
-                  </button>
-                  <button type="button" onClick={baixarSemFoto} className={`text-xs font-medium text-blue-700 underline hover:text-blue-900 ${foco}`}>Baixar lista de SKUs</button>
-                </>
-              )}
-              {cartao === 'semFoto' && <span className="text-xs text-muted">Mostrando produtos sem imagem</span>}
-            </div>
-            {totalLinhas !== undefined && nTodos !== undefined && (
-              <p role="status" className="text-xs text-muted">
-                {totalLinhas} de {nTodos} produtos{!!nInativos && ` · ${nInativos} ${nInativos === 1 ? 'inativo' : 'inativos'}`}
-              </p>
             )}
-          </div>
+            acoes={(
+              <MenuAcoes rotulo="Exportar" icone="download" itens={[
+                { rotulo: 'Lista completa (filtros atuais)', onSelect: () => exportCsv() },
+                { rotulo: 'Produtos sem foto', onSelect: baixarSemFoto },
+                { rotulo: 'Produtos sem categoria', onSelect: () => exportCsv('produtos-sem-categoria.csv', { incluir_inativos: true, sem_categoria: true }, false) },
+              ]} />
+            )}
+            atencao={{
+              rotulo: 'Atenção',
+              valor: atencaoAtual,
+              onChange: escolherAtencao,
+              opcoes: [
+                { valor: 'todos', rotulo: 'Todos', total: nTodos },
+                { valor: 'repor', rotulo: 'Repor estoque', total: nBaixo, cor: 'bg-amber-500' },
+                { valor: 'semFoto', rotulo: 'Sem foto', total: nSemFoto, cor: 'bg-red-600' },
+                { valor: 'semCategoria', rotulo: 'Sem categoria', total: nSemCategoria, cor: 'bg-amber-500' },
+              ],
+            }}
+            resumo={totalLinhas !== undefined && nTodos !== undefined && (
+              <>
+                <p role="status" className="text-muted">
+                  <b className="text-ink">{filtrando ? `${totalLinhas} de ${nTodos}` : totalLinhas}</b> {plural(filtrando ? nTodos : totalLinhas)}
+                  {!!nInativos && ` · ${nInativos} ${nInativos === 1 ? 'inativo' : 'inativos'}`}
+                </p>
+                {ajuda && <span className="text-xs text-muted">{ajuda}</span>}
+              </>
+            )}
+            etiquetas={etiquetas}
+            onLimparFiltros={limparTudo}
+          />
 
       {lista.error ? <ErrorState error={lista.error} onRetry={lista.reload} /> : (
         <TableCard headers={['Produto', 'SKU', 'Categoria / marca', 'Estoque', 'Ações', 'Ativo']}
@@ -231,15 +354,21 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
             <tr key={p.id_produto} className={`transition hover:bg-surface/60 ${p.ativo ? '' : 'opacity-60'}`}>
               <td className="px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <img src={imageUrl(p.imagem_url)} alt="" className="h-12 w-12 shrink-0 rounded-xl bg-surface object-contain foto-produto" />
-                  <span className="max-w-64 font-medium">{p.nome}</span>
+                  <img src={fotoProduto(p)} alt="" className="h-12 w-12 shrink-0 rounded-box bg-surface object-contain foto-produto" />
+                  <span className="max-w-64">
+                    <span className="block font-medium">{p.nome}{!p.ativo && <SeloInativo />}</span>
+                    {!temFoto(p) && <SeloSemFoto />}
+                  </span>
                 </div>
               </td>
-              <td className="whitespace-nowrap px-4 text-sm text-muted">{p.sku}</td>
+              <td className="whitespace-nowrap px-4 text-sm text-muted">
+                {p.sku}
+                {p.codigo_barras && <span className="block text-xs">EAN {p.codigo_barras}</span>}
+              </td>
               <td className="px-4 text-sm">{p.categoria?.nome ?? '—'}{p.subcategoria ? ` / ${p.subcategoria.nome}` : ''}<span className="block text-muted">{p.marca?.nome ?? '—'}</span></td>
-              <td className="px-4 text-sm">
+              <td className="whitespace-nowrap px-4 text-sm">
                 <p className="font-extrabold">{p.estoque} <span className="font-normal text-muted">/ mín. {p.estoque_minimo}</span></p>
-                <Availability value={p.disponibilidade} />
+                <Availability value={p.disponibilidade} className="whitespace-nowrap" />
                 {p.multiplo_venda > 1 && <p className="text-xs text-muted">Múltiplo {p.multiplo_venda}</p>}
               </td>
               <td className="px-4">
@@ -249,7 +378,7 @@ function ProductList({ tabs }: { tabs: ReactNode }) {
                   <IconButton icon="history" label={`Ver histórico de estoque de ${p.nome}`} title="Histórico de estoque" onClick={() => { setStockFoco('historico'); setStockOf(p); }} />
                 </div>
               </td>
-              <td className="px-4"><Toggle checked={!!p.ativo} label={`Ativar ${p.nome}`} onChange={(v) => toggleActive(p, v)} /></td>
+              <td className="px-4"><ToggleSalvando checked={!!p.ativo} label={`Ativar ${p.nome}`} estado={acao.estado(`produto-${p.id_produto}`)} onChange={(v) => toggleActive(p, v)} /></td>
             </tr>
           ))}
         </TableCard>
@@ -273,6 +402,7 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
   const toast = useToast();
   const [form, setForm] = useState({
     sku: product?.sku ?? '',
+    codigo_barras: product?.codigo_barras ?? '',
     nome: product?.nome ?? '',
     descricao: product?.descricao ?? '',
     destaques: (product?.destaques ?? []).join('\n'),
@@ -286,7 +416,7 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
   });
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState('');
-  const [preview, setPreview] = useState(imageUrl(product?.imagem_url));
+  const [preview, setPreview] = useState(fotoProduto(product));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -306,7 +436,7 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
   const onLink = (e: ChangeEvent<HTMLInputElement>) => {
     setLink(e.target.value);
     setErrors({ ...errors, imagem_link: '' });
-    if (e.target.value && file) { setFile(null); setPreview(imageUrl(product?.imagem_url)); }
+    if (e.target.value && file) { setFile(null); setPreview(fotoProduto(product)); }
   };
 
   const submit = async (e: FormEvent) => {
@@ -316,11 +446,17 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
       setErrors({ imagem_link: 'O endereço deve começar com http:// ou https://.' });
       return;
     }
+    const ean = form.codigo_barras.trim();
+    if (ean && !/^\d{8,14}$/.test(ean)) {
+      setErrors({ codigo_barras: 'Use só números, de 8 a 14 dígitos.' });
+      return;
+    }
     setSaving(true);
     setErrors({});
     setFormError('');
     const body: Record<string, unknown> = {
       sku: form.sku.trim(),
+      codigo_barras: ean || null,
       nome: form.nome.trim(),
       descricao: form.descricao.trim() || null,
       destaques: form.destaques.split('\n').map((d) => d.trim()).filter(Boolean),
@@ -375,8 +511,8 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
         <FormError message={formError} />
         <div className="grid gap-x-4 sm:grid-cols-[160px_minmax(0,1fr)]">
           <div className="mt-3">
-            <img src={preview} alt="" className="foto-produto h-36 w-full rounded-xl bg-surface object-contain p-2" />
-            <label className="mt-2 block cursor-pointer rounded-full bg-surface px-3 py-2 text-center text-sm font-medium hover:bg-black/10">
+            <img src={preview} alt="" className="foto-produto h-36 w-full rounded-box bg-surface object-contain p-2" />
+            <label className="mt-2 block cursor-pointer rounded-control bg-surface px-3 py-2 text-center text-sm font-medium hover:bg-black/10">
               Trocar imagem
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={onFile} />
             </label>
@@ -391,6 +527,9 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
               <Field label="SKU" value={form.sku} onChange={set('sku')} error={errors.sku} />
               <Field label="Nome" value={form.nome} onChange={set('nome')} error={errors.nome} />
             </div>
+            <Field label="Código de barras (EAN)" mandatory={false} inputMode="numeric" maxLength={14} placeholder="Ex.: 7896007554560"
+              value={form.codigo_barras} error={errors.codigo_barras}
+              onChange={(e) => { setForm({ ...form, codigo_barras: e.target.value.replace(/\D/g, '') }); setErrors({ ...errors, codigo_barras: '' }); }} />
             <div className="grid gap-x-4 sm:grid-cols-2">
               <SelectField label="Categoria" mandatory={false} value={form.id_categoria} onChange={set('id_categoria')} error={errors.id_categoria}>
                 <option value="">Sem categoria</option>
@@ -408,6 +547,13 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
                 {marcas.map((m) => <option key={m.id_marca} value={m.id_marca}>{m.nome}{m.ativo === false ? ' (inativa)' : ''}</option>)}
               </SelectField>
             </div>
+            {/* Textos crus do ERP, só para consulta: a categoria e a marca do site são os campos acima. */}
+            {(product?.categoria_erp || product?.fabricante_erp) && (
+              <dl aria-label="Dados do sistema da empresa" className="grid gap-x-4 gap-y-1 rounded-box bg-surface p-3 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted">Categoria no sistema da empresa</dt><dd className="font-medium">{product.categoria_erp || '—'}</dd></div>
+                <div><dt className="text-xs text-muted">Fabricante no sistema da empresa</dt><dd className="font-medium">{product.fabricante_erp || '—'}</dd></div>
+              </dl>
+            )}
           </div>
         </div>
         <TextAreaField label="Descrição" value={form.descricao} onChange={set('descricao')} error={errors.descricao} />
@@ -434,7 +580,7 @@ const TIPO_MOV: Record<Movimentacao['tipo'], string> = { ajuste: 'Ajuste', pedid
 
 const MODOS = ['Somar / subtrair', 'Definir valor'] as const;
 // Mesma altura (h-11), borda, raio e padding nos dois campos do ajuste de estoque.
-const CAMPO_ESTOQUE = 'campo h-11 w-full rounded-xl border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand';
+const CAMPO_ESTOQUE = 'campo h-11 w-full rounded-control border border-black/10 bg-white px-4 text-ink outline-none focus:border-brand';
 
 function StockModal({ product, foco, onClose, onSaved }: { product: Produto; foco: 'ajuste' | 'historico'; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
@@ -481,10 +627,10 @@ function StockModal({ product, foco, onClose, onSaved }: { product: Produto; foc
   const previsto = valido ? { valor: resultado, negativo: resultado < 0 } : null;
 
   const ajuste = (
-    <form onSubmit={submit} noValidate className="mt-4 rounded-2xl border border-black/10 p-4">
+    <form onSubmit={submit} noValidate className="mt-4 rounded-card border border-black/10 p-4">
       <h4 className="mb-2 font-extrabold">Ajustar estoque</h4>
       <FormError message={formError} />
-      <div role="group" aria-label="Tipo de ajuste" className="inline-flex h-11 overflow-hidden rounded-full border border-black/10 bg-white">
+      <div role="group" aria-label="Tipo de ajuste" className="inline-flex h-11 overflow-hidden rounded-control border border-black/10 bg-white">
         {MODOS.map((m) => (
           <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)}
             className={`h-full px-4 text-sm font-medium transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${m !== MODOS[0] ? 'border-l border-black/10' : ''} ${modo === m ? 'bg-brand text-white' : 'text-ink hover:bg-black/5'}`}>
@@ -523,7 +669,7 @@ function StockModal({ product, foco, onClose, onSaved }: { product: Produto; foc
     <section className="mt-4" aria-label="Histórico de estoque">
       <h4 className="mb-1 flex items-center gap-2 text-lg font-extrabold"><Icon name="history" className="h-5 w-5" />Histórico de estoque</h4>
       {ultima && (
-        <p className="mb-3 rounded-xl bg-brand/10 p-3 text-sm text-brand">
+        <p className="mb-3 rounded-box bg-brand/10 p-3 text-sm text-brand">
           Última alteração: <b>{formatDateTime(ultima.criado_em)}</b>{ultima.usuario ? <> por <b>{ultima.usuario.nome}</b></> : ' (automática)'} · {TIPO_MOV[ultima.tipo]}
         </p>
       )}
@@ -532,7 +678,7 @@ function StockModal({ product, foco, onClose, onSaved }: { product: Produto; foc
       {movs.data?.movimentacoes.length === 0 && <p className="text-sm text-muted">Sem movimentações.</p>}
       <ul className="grid max-h-96 gap-2 overflow-y-auto">
         {movs.data?.movimentacoes.map((m) => (
-          <li key={m.id_movimentacao} className="flex flex-wrap items-center gap-x-3 rounded-xl bg-surface p-3 text-sm">
+          <li key={m.id_movimentacao} className="flex flex-wrap items-center gap-x-3 rounded-box bg-surface p-3 text-sm">
             <span className={`w-14 font-extrabold ${m.quantidade < 0 ? 'text-accent' : 'text-green-700'}`}>{m.quantidade > 0 ? '+' : ''}{m.quantidade}</span>
             <span className="flex-1">
               <b>{TIPO_MOV[m.tipo]}</b>{m.id_pedido ? ` · pedido #${m.id_pedido}` : ''} · {m.estoque_anterior} → {m.estoque_novo}

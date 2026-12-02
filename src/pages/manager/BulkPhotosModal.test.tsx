@@ -61,15 +61,15 @@ describe('Fotos em lote por ZIP', () => {
     await ui.upload(screen.getByLabelText('Arquivo ZIP'), zip());
     await ui.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(await screen.findByText('3 foto(s) aplicada(s)')).toBeInTheDocument();
+    expect(await screen.findByText('3 fotos aplicadas')).toBeInTheDocument();
     const [rota, corpo] = vi.mocked(api.post).mock.calls[0] as [string, FormData];
     expect(rota).toBe('/produtos/imagens/lote');
     expect(corpo.get('substituir')).toBe('nao');
     expect((corpo.get('arquivo') as File).name).toBe('fotos.zip');
-    expect(screen.getByText(/Nenhum produto com este SKU \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Nenhum produto com este SKU ou código de barras \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Formato não aceito ou arquivo que não é imagem \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/SKU repetido no ZIP; valeu a primeira foto \(1\)/)).toBeInTheDocument();
-    expect(screen.getByText('2 arquivo(s) de sistema foram ignorados.')).toBeInTheDocument();
+    expect(screen.getByText('2 arquivos de sistema foram ignorados.')).toBeInTheDocument();
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -79,7 +79,7 @@ describe('Fotos em lote por ZIP', () => {
     await ui.upload(screen.getByLabelText('Arquivo ZIP'), zip());
     await ui.click(screen.getByRole('switch', { name: /substituir/i }));
     await ui.click(screen.getByRole('button', { name: 'Enviar' }));
-    await screen.findByText('3 foto(s) aplicada(s)');
+    await screen.findByText('3 fotos aplicadas');
     expect((vi.mocked(api.post).mock.calls[0][1] as FormData).get('substituir')).toBe('sim');
   });
 
@@ -89,7 +89,7 @@ describe('Fotos em lote por ZIP', () => {
     await ui.upload(screen.getByLabelText('Arquivo ZIP'), zip());
     await ui.click(screen.getByRole('button', { name: 'Enviar' }));
     expect(await screen.findByText(/Nenhuma foto foi trocada porque os produtos já tinham foto/)).toBeInTheDocument();
-    expect(screen.getByText('4 foto(s) ignorada(s) porque o produto já tinha foto')).toBeInTheDocument();
+    expect(screen.getByText('4 fotos ignoradas porque o produto já tinha foto')).toBeInTheDocument();
   });
 
   it('mostra a mensagem da API quando o ZIP é inválido', async () => {

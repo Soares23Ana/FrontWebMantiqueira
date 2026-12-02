@@ -15,6 +15,7 @@ import { useApi } from '../../hooks/useApi';
 import { formatDateTime, formatDias, formatPhone } from '../../utils/format';
 import type { Paginacao } from '../../types';
 import { useManager } from './ManagerLayout';
+import { plural } from '../../utils/plural';
 
 interface CarrinhoAbandonado {
   id_carrinho: number;
@@ -56,8 +57,7 @@ export default function AbandonedCarts() {
 
   return (
     <>
-      <SectionHeader title="Carrinhos abandonados"
-        subtitle={`Clientes com itens no carrinho parados há ${formatDias(data?.dias ?? 2)} ou mais e sem pedido depois disso.`} />
+      <SectionHeader title="Carrinhos abandonados" subtitle={`Parados há ${formatDias(data?.dias ?? 2)} ou mais`} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchBox value={busca} onChange={(v) => { setBusca(v); setPage(1); }} placeholder="Buscar por nome, e-mail ou CNPJ" />
         <ChipFilter label="Contato" options={filtros} value={filtro} onChange={(v) => { setFiltro(v); setPage(1); }} />
@@ -76,21 +76,21 @@ export default function AbandonedCarts() {
                 {c.cliente.telefone && <span className="block text-muted">{formatPhone(c.cliente.telefone)}</span>}
               </td>
               <td className="px-4 text-sm">
-                <b>{c.total_unidades} unidade(s)</b>
+                <b>{plural(c.total_unidades, 'unidade', 'unidades')}</b>
                 <span className="block max-w-xs truncate text-muted">{c.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')}</span>
               </td>
               <td className="px-4 text-sm">{formatDias(c.dias_parado)}<span className="block text-muted">{formatDateTime(c.ultimo_movimento_em)}</span></td>
               <td className="px-4 text-sm">
                 {c.contatado_em
-                  ? <><span className="inline-block whitespace-nowrap rounded-full bg-green-100 px-3 py-1 font-medium text-green-800">Contatado</span>
+                  ? <><span className="inline-block whitespace-nowrap rounded-pill bg-green-100 px-3 py-1 font-medium text-green-800">Contatado</span>
                     <span className="mt-1 block text-muted">{formatDateTime(c.contatado_em)}{c.contatado_por ? ` · ${c.contatado_por.nome}` : ''}</span></>
-                  : <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 font-medium text-amber-800">Sem contato</span>}
+                  : <span className="inline-block whitespace-nowrap rounded-pill bg-amber-100 px-3 py-1 font-medium text-amber-800">Sem contato</span>}
               </td>
               <td className="px-4 text-sm">
                 <div className="flex flex-wrap gap-2">
                   {c.link_whatsapp && (
                     <a href={c.link_whatsapp} target="_blank" rel="noopener noreferrer"
-                      className="rounded-full bg-green-600 px-3 py-1.5 font-extrabold text-white hover:brightness-110">WhatsApp</a>
+                      className="rounded-control bg-green-600 px-3 py-1.5 font-extrabold text-white hover:brightness-110">WhatsApp</a>
                   )}
                   <Button variant="ghost" className="px-3 py-1.5 text-sm" onClick={() => setContatando(c)}>Registrar contato</Button>
                 </div>
@@ -128,7 +128,7 @@ function ContactModal({ carrinho, onClose, onSaved }: { carrinho: CarrinhoAbando
 
   return (
     <Modal title="Registrar contato" onClose={onClose}>
-      <p className="text-sm text-muted">{carrinho.cliente.nome_exibicao} · {carrinho.total_unidades} unidade(s) no carrinho</p>
+      <p className="text-sm text-muted">{carrinho.cliente.nome_exibicao} · {plural(carrinho.total_unidades, 'unidade', 'unidades')} no carrinho</p>
       <form onSubmit={submit} noValidate>
         <FormError message={formError} />
         <TextAreaField label="Observação (opcional)" maxLength={500} placeholder="Ex.: falei pelo WhatsApp, vai pedir na segunda"

@@ -8,6 +8,7 @@ import Toggle from '../../components/manager/Toggle';
 import { ErrorState, Loading } from '../../components/State';
 import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
+import { plural } from '../../utils/plural';
 
 interface Item {
   id: number;
@@ -104,7 +105,7 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
   };
 
   const remove = (it: Item) => {
-    if (it.total_produtos > 0) return toast(`Não dá para excluir: ${it.total_produtos} produto(s) usam “${it.nome}”. Desative em vez de excluir.`, 'error');
+    if (it.total_produtos > 0) return toast(`Não dá para excluir: ${it.total_produtos === 1 ? '1 produto usa' : `${plural(it.total_produtos, 'produto', 'produtos')} usam`} “${it.nome}”. Desative em vez de excluir.`, 'error');
     if (hierarquica && it.id_pai === null && data?.some((x) => x.id_pai === it.id)) return toast(`Não dá para excluir: “${it.nome}” tem subcategorias. Remova ou mova as subcategorias antes.`, 'error');
     if (confirm(`Excluir “${it.nome}”?`)) run(() => api.del(`${path}/${it.id}`));
   };
@@ -130,8 +131,8 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
 
   const botoesItem = (it: Item) => (
     <>
-      <IconButton icon="edit" label={`Editar ${it.nome}`} onClick={() => { setEditId(it.id); setEditNome(it.nome); }} />
-      <IconButton icon="trash" label={`Excluir ${it.nome}`} danger="hover" onClick={() => remove(it)} />
+      <IconButton icon="edit" label={`Editar ${it.nome}`} title="Renomear" onClick={() => { setEditId(it.id); setEditNome(it.nome); }} />
+      <IconButton icon="trash" label={`Excluir ${it.nome}`} title="Excluir" danger="hover" onClick={() => remove(it)} />
       <Toggle checked={it.ativo} label={`${it.ativo ? 'Desativar' : 'Ativar'} ${it.nome}`} onChange={(v) => run(() => api.patch(`${path}/${it.id}`, { ativo: v }))} />
     </>
   );
@@ -160,16 +161,16 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
   );
 
   return (
-    <div className="flex flex-col rounded-2xl border border-black/10 bg-white p-5">
+    <div className="flex flex-col rounded-card border border-black/10 bg-white p-5">
       <h3 className="font-extrabold">{title}</h3>
       <p className="mb-4 mt-1 text-xs text-muted">Desativar esconde do menu da loja, mas não tira os produtos da vitrine. Para isso, desative os produtos.</p>
       <form onSubmit={create} className="mb-3 flex gap-2">
         <input value={novo} onChange={(e) => setNovo(e.target.value)} aria-label={`Nova ${title === 'Marcas' ? 'marca' : idPai ? 'subcategoria' : 'categoria'}`}
           placeholder={`Nova ${title === 'Marcas' ? 'marca' : idPai ? 'subcategoria' : 'categoria'}`}
-          className={`min-w-0 flex-1 rounded-full border border-black/10 px-4 py-2 outline-none focus:border-brand ${foco}`} />
+          className={`min-w-0 flex-1 rounded-control border border-black/10 px-4 py-2 outline-none focus:border-brand ${foco}`} />
         {hierarquica && (
           <select value={idPai} onChange={(e) => setIdPai(e.target.value)} aria-label="Dentro de qual categoria principal"
-            className={`max-w-40 rounded-full border border-black/10 bg-white px-3 py-2 text-sm ${foco}`}>
+            className={`max-w-40 rounded-control border border-black/10 bg-white px-3 py-2 text-sm ${foco}`}>
             <option value="">Principal</option>
             {principais.map((p) => <option key={p.id} value={p.id}>em {p.nome}</option>)}
           </select>
@@ -179,7 +180,7 @@ function TaxonomyCard({ title, path, listKey, idKey, hierarquica = false }: { ti
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label={hierarquica ? 'Buscar categoria' : 'Buscar marca'}
           placeholder={hierarquica ? 'Buscar categoria' : 'Buscar marca'}
-          className={`min-w-0 flex-1 rounded-full border border-black/10 px-4 py-1.5 text-sm outline-none focus:border-brand ${foco}`} />
+          className={`min-w-0 flex-1 rounded-control border border-black/10 px-4 py-1.5 text-sm outline-none focus:border-brand ${foco}`} />
         {hierarquica && comFilhas.length > 0 && (
           <div className="flex items-center gap-2 text-xs font-medium text-brand">
             <button type="button" onClick={() => setAbertas(new Set(comFilhas))} className={`hover:underline ${foco}`}>Expandir tudo</button>

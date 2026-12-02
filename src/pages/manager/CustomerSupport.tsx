@@ -9,6 +9,7 @@ import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
 import { formatDateTime, formatDias } from '../../utils/format';
 import type { Paginacao } from '../../types';
+import { plural } from '../../utils/plural';
 
 export interface CarrinhoAtual {
   itens: { id_produto: number; sku: string; nome: string; quantidade: number }[];
@@ -45,13 +46,13 @@ const COR: Record<EntradaHistorico['tipo'], string> = {
 export default function CustomerSupport({ id, carrinho, ultimoEvento }: { id: number; carrinho?: CarrinhoAtual | null; ultimoEvento?: string | null }) {
   return (
     <div className="mt-4 grid gap-4">
-      <div className="rounded-2xl border border-black/10 p-4">
+      <div className="rounded-card border border-black/10 p-4">
         <h4 className="font-extrabold">Carrinho atual</h4>
         {carrinho ? (
           <>
             <p className="text-sm text-muted">
-              {carrinho.total_unidades} unidade(s) · última mudança em {formatDateTime(carrinho.ultimo_movimento_em)} (parado há {formatDias(carrinho.dias_parado)})
-              {carrinho.abandonado && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-800">Abandonado{carrinho.contatado_em ? ' · contatado' : ''}</span>}
+              {plural(carrinho.total_unidades, 'unidade', 'unidades')} · última mudança em {formatDateTime(carrinho.ultimo_movimento_em)} (parado há {formatDias(carrinho.dias_parado)})
+              {carrinho.abandonado && <span className="ml-2 rounded-pill bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-800">Abandonado{carrinho.contatado_em ? ' · contatado' : ''}</span>}
             </p>
             <ul className="mt-2 grid gap-1 text-sm">
               {carrinho.itens.map((i) => <li key={i.id_produto} className="flex justify-between gap-2"><span className="truncate">{i.nome}</span><b>{i.quantidade} un.</b></li>)}
@@ -100,7 +101,7 @@ function Notes({ id }: { id: number }) {
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 p-4">
+    <div className="rounded-card border border-black/10 p-4">
       <h4 className="font-extrabold">Notas internas</h4>
       <p className="text-sm text-muted">Anotações da equipe sobre o cliente. O cliente não vê.</p>
       <form onSubmit={add} noValidate>
@@ -112,7 +113,7 @@ function Notes({ id }: { id: number }) {
       {error && <ErrorState error={error} onRetry={reload} className="py-4" />}
       <ul className="mt-3 grid gap-2">
         {data?.notas.map((n) => (
-          <li key={n.id_nota} className="rounded-xl bg-surface p-3 text-sm">
+          <li key={n.id_nota} className="rounded-box bg-surface p-3 text-sm">
             <p className="whitespace-pre-line">{n.texto}</p>
             <p className="mt-1 flex items-center gap-2 text-xs text-muted">
               <span className="flex-1">{n.autor?.nome ?? 'Equipe'} · {formatDateTime(n.criado_em)}</span>
@@ -133,7 +134,7 @@ function Timeline({ id }: { id: number }) {
     [id, tipo],
   );
   return (
-    <div className="rounded-2xl border border-black/10 p-4">
+    <div className="rounded-card border border-black/10 p-4">
       <h4 className="mb-2 font-extrabold">Histórico do cliente</h4>
       <ChipFilter label="Tipo" options={TIPOS} value={tipo} onChange={setTipo} />
       {loading && <Loading className="py-4" />}

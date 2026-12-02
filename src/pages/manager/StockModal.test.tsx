@@ -43,9 +43,13 @@ describe('Tabela: ações de estoque por ícone', () => {
   it('o histórico só tem o ícone do relógio (sem o link de texto) e abre a janela com o histórico primeiro', async () => {
     render(<MemoryRouter><Products /></MemoryRouter>);
     const relogio = await screen.findByRole('button', { name: 'Ver histórico de estoque de Produto Do Estoque' });
-    expect(relogio).toHaveAttribute('title', 'Histórico de estoque');
-    expect(screen.getByRole('button', { name: 'Ajustar estoque de Produto Do Estoque' })).toHaveAttribute('title', 'Ajustar estoque');
-    expect(screen.getByRole('button', { name: 'Editar Produto Do Estoque' })).toHaveAttribute('title', 'Editar produto');
+    // Dica visível (role tooltip) ao passar o mouse, com o nome curto da ação.
+    for (const [nome, dica] of [['Ver histórico de estoque de Produto Do Estoque', 'Histórico de estoque'], ['Ajustar estoque de Produto Do Estoque', 'Ajustar estoque'], ['Editar Produto Do Estoque', 'Editar produto']]) {
+      await userEvent.hover(screen.getByRole('button', { name: nome }));
+      expect(screen.getByRole('tooltip')).toHaveTextContent(dica);
+      await userEvent.unhover(screen.getByRole('button', { name: nome }));
+    }
+    expect(relogio).not.toHaveAttribute('title');
     expect(screen.queryByText(/Quem mexeu no estoque/)).not.toBeInTheDocument();
     expect(screen.getByText('SKU-9')).toHaveClass('whitespace-nowrap');
 

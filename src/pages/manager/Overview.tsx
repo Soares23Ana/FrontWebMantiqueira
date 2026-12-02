@@ -1,12 +1,17 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
+import { ListaAvisos } from '../../components/manager/AvisosBell';
+import Badge from '../../components/manager/Badge';
+import { avisosAtivos } from '../../utils/avisos';
+import { plural } from '../../utils/plural';
 import SectionHeader from '../../components/manager/SectionHeader';
 import StatCard from '../../components/StatCard';
 import StatusBadge from '../../components/StatusBadge';
 import { ErrorState, Loading } from '../../components/State';
 import { useApi } from '../../hooks/useApi';
+import { lerContagensPedidos } from '../../utils/contagens';
 import { formatDate } from '../../utils/format';
-import type { Paginacao, Pedido } from '../../types';
+import type { AvisosGestor, Paginacao, Pedido } from '../../types';
 
 interface Painel {
   pedidos_pendentes: number;
@@ -23,7 +28,10 @@ interface Alertas {
 export default function Overview() {
   const painel = useApi(() => api.get<Painel>('/painel'), []);
   const contadores = useApi(() => api.get<{ clientes_novos_7_dias: number }>('/painel/contadores'), []);
+  // Mesma contagem da faixa de etapas de Pedidos (sem período), para o cartão bater com a lista que ele abre.
+  const etapas = useApi(() => api.get<unknown>('/pedidos/contagens').then(lerContagensPedidos), []);
   const alertas = useApi(() => api.get<Alertas>('/painel/alertas-reposicao'), []);
+  const avisos = useApi(() => api.get<AvisosGestor>('/painel/avisos'), []);
   const pendentes = useApi(
     () => api.get<{ pedidos: Pedido[]; paginacao: Paginacao }>('/pedidos', { status: 'Aguardando Separação,Em Separação', limite: 6 }),
     [],
@@ -31,21 +39,34 @@ export default function Overview() {
 
   return (
     <>
-      <SectionHeader title="Painel de controle" subtitle="Resumo da operação da distribuidora." />
+      <SectionHeader title="Painel de controle" />
       {painel.error ? <ErrorState error={painel.error} onRetry={painel.reload} className="py-6" /> : (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Pedidos pendentes" value={painel.data?.pedidos_pendentes ?? '…'} icon="orders" hint="Aguardando + em separação" to="/gestor/pedidos" />
-          <StatCard label="Estoque baixo" value={painel.data?.estoque_baixo ?? '…'} icon="alert" highlight hint="No mínimo ou abaixo dele" to="/gestor/produtos" />
-          <StatCard label="Clientes ativos" value={painel.data?.clientes_ativos ?? '…'} icon="users" hint="Com acesso liberado" to="/gestor/clientes" />
+          <StatCard label="Aguardando separação" value={etapas.error ? '—' : etapas.data?.por_status['Aguardando Separação'] ?? '…'} icon="orders" hint="Pedidos para começar a separar" to="/gestor/pedidos?status=Aguardando%20Separa%C3%A7%C3%A3o" />
+          <StatCard label="Estoque baixo" value={painel.data?.estoque_baixo ?? '…'} icon="alert" highlight hint="No mínimo ou abaixo dele" to="/gestor/produtos?atencao=repor" />
+          <StatCard label="Clientes ativos" value={painel.data?.clientes_ativos ?? '…'} icon="users" hint="Com acesso liberado" to="/gestor/clientes?ativo=true" />
           <StatCard label="Novos cadastros (7 dias)" value={contadores.data?.clientes_novos_7_dias ?? '…'} icon="users" hint="Ver quem acabou de se cadastrar" to="/gestor/clientes?novos=7" />
         </div>
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <div className="rounded-2xl border border-black/10 bg-white p-5">
+        <div className="rounded-card border border-black/10 bg-white p-5 xl:col-span-2">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold">Avisos</h3>
+              <p className="text-xs text-muted">O que precisa da atenção da equipe agora. Toque num aviso para ir à tela certa.</p>
+            </div>
+            {avisos.data && <Badge n={avisosAtivos(avisos.data.avisos).length} rotulo={plural(avisosAtivos(avisos.data.avisos).length, 'aviso', 'avisos')} />}
+          </div>
+          {avisos.loading && <Loading className="py-6" />}
+          {avisos.error && <ErrorState error={avisos.error} onRetry={avisos.reload} className="py-6" />}
+          {avisos.data && <ListaAvisos avisos={avisos.data.avisos} />}
+        </div>
+
+        <div className="rounded-card border border-black/10 bg-white p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-extrabold">Pedidos para separar</h3>
-            <Link to="/gestor/pedidos" className="rounded-full bg-surface px-4 py-1.5 text-sm font-extrabold hover:bg-black/10">Ver todos</Link>
+            <Link to="/gestor/pedidos" className="rounded-control bg-surface px-4 py-1.5 text-sm font-extrabold hover:bg-black/10">Ver todos</Link>
           </div>
           {pendentes.loading && <Loading className="py-6" />}
           {pendentes.error && <ErrorState error={pendentes.error} onRetry={pendentes.reload} className="py-6" />}
@@ -53,7 +74,7 @@ export default function Overview() {
           <ul className="flex flex-col gap-1">
             {pendentes.data?.pedidos.map((o) => (
               <li key={o.id_pedido}>
-                <Link to={`/gestor/pedidos?pedido=${o.id_pedido}`} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface">
+                <Link to={`/gestor/pedidos?pedido=${o.id_pedido}`} className="flex w-full items-center gap-3 rounded-box p-2 text-left transition hover:bg-surface">
                   <span className="font-extrabold">#{o.id_pedido}</span>
                   <span className="min-w-0 flex-1 truncate text-muted">{o.cliente?.nome_exibicao}</span>
                   <span className="hidden text-sm text-muted sm:inline">{formatDate(o.data_pedido)}</span>
@@ -64,13 +85,13 @@ export default function Overview() {
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-black/10 bg-white p-5">
+        <div className="rounded-card border border-black/10 bg-white p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h3 className="font-extrabold">Alertas de reposição</h3>
               {alertas.data && <p className="text-xs text-muted">Sugestão completa o estoque até {alertas.data.meta_reposicao} un. (meta configurável no CMS)</p>}
             </div>
-            <Link to="/gestor/produtos?disponibilidade=ultimas_unidades" className="rounded-full bg-surface px-4 py-1.5 text-sm font-extrabold hover:bg-black/10">Gerenciar</Link>
+            <Link to="/gestor/produtos?atencao=repor" className="rounded-control bg-surface px-4 py-1.5 text-sm font-extrabold hover:bg-black/10">Gerenciar</Link>
           </div>
           {alertas.loading && <Loading className="py-6" />}
           {alertas.error && <ErrorState error={alertas.error} onRetry={alertas.reload} className="py-6" />}

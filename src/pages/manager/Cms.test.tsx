@@ -91,9 +91,12 @@ describe('CMS: banners', () => {
     abrir();
     expect(await screen.findByText('Abre: Categoria · /categoria/higiene')).toBeInTheDocument();
     expect(screen.getByText('Sem destino (não clicável)')).toBeInTheDocument();
-    for (const nome of ['Subir Banner Páscoa', 'Descer Banner Natal', 'Editar Banner Natal', 'Excluir Banner Páscoa']) {
+    const dicas: [string, string][] = [['Subir Banner Páscoa', 'Subir na ordem'], ['Descer Banner Natal', 'Descer na ordem'], ['Editar Banner Natal', 'Editar banner'], ['Excluir Banner Páscoa', 'Excluir banner']];
+    for (const [nome, dica] of dicas) {
       const b = screen.getByRole('button', { name: nome });
-      expect(b).toHaveAttribute('title', nome);
+      await userEvent.hover(b);
+      expect(screen.getByRole('tooltip')).toHaveTextContent(dica);
+      await userEvent.unhover(b);
     }
     const grupo = screen.getByRole('group', { name: 'Ordem de Banner Natal' });
     expect(within(grupo).getAllByRole('button')).toHaveLength(2);

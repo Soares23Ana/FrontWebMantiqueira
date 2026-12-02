@@ -146,3 +146,5 @@ $RECYCLE.BIN/
 *.tmp
 *.temp
 /tmp
+
+tsconfig.tsbuildinfo

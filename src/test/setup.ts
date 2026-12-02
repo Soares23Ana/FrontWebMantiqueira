@@ -6,3 +6,14 @@ import { afterEach } from 'vitest';
 afterEach(() => {
   cleanup();
 });
+
+// O jsdom não tem IntersectionObserver (usado pelo Reveal da loja): uma versão que não observa nada.
+if (!('IntersectionObserver' in globalThis)) {
+  class SemObservar {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  }
+  Object.assign(globalThis, { IntersectionObserver: SemObservar });
+}

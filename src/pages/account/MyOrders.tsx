@@ -32,10 +32,10 @@ export default function MyOrders() {
         <Empty>Nenhum pedido{status !== 'Todos' ? ' com esse status' : ''}. <Link to="/produtos" className="font-extrabold text-brand">Ver produtos</Link></Empty>
       )}
       {data && data.pedidos.length > 0 && (
-        <div className="overflow-hidden rounded-2xl bg-white">
+        <div className="overflow-hidden rounded-card bg-white">
           <ul className="divide-y divide-black/10">
             {data.pedidos.map((p) => (
-              <li key={p.id_pedido} className="flex flex-wrap items-center gap-4 p-4">
+              <li key={p.id_pedido} className="flex flex-wrap items-center gap-3 p-4 md:gap-4">
                 <div className="min-w-40 flex-1">
                   <p className="font-extrabold">Pedido #{p.id_pedido}</p>
                   <p className="text-sm text-muted">{formatDate(p.data_pedido)} · {p.total_itens} unidades</p>
@@ -47,12 +47,12 @@ export default function MyOrders() {
                   </div>
                 </div>
                 <StatusBadge status={p.status} />
-                <div className="flex gap-2">
+                <div className="flex w-full gap-2 md:w-auto">
                   <button onClick={() => repeat(p.id_pedido)} disabled={loadingId === p.id_pedido}
-                    className="rounded-full bg-surface px-4 py-2 text-sm font-extrabold text-brand hover:bg-black/10 disabled:opacity-50">
+                    className="min-h-11 flex-1 rounded-control bg-surface px-4 py-2 text-sm font-extrabold text-brand hover:bg-black/10 disabled:opacity-50 md:min-h-0 md:flex-none">
                     {loadingId === p.id_pedido ? 'Carregando...' : 'Repetir pedido'}
                   </button>
-                  <Link to={String(p.id_pedido)} className="rounded-full bg-brand px-4 py-2 text-sm font-extrabold text-white hover:bg-brand-dark">Detalhes</Link>
+                  <Link to={String(p.id_pedido)} className="flex min-h-11 flex-1 items-center justify-center rounded-cta bg-brand px-4 py-2 text-sm font-extrabold text-white hover:bg-brand-dark md:block md:min-h-0 md:flex-none">Detalhes</Link>
                 </div>
               </li>
             ))}

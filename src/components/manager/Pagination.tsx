@@ -14,7 +14,7 @@ export default function Pagination({ page, pageSize, total, onPageChange, onPage
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
-  const nav = 'grid h-9 w-9 place-items-center rounded-full bg-surface transition hover:bg-black/10 disabled:opacity-30';
+  const nav = 'grid h-11 w-11 md:h-9 md:w-9 place-items-center rounded-full bg-surface transition hover:bg-black/10 disabled:opacity-30';
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/10 p-4 text-sm text-muted">

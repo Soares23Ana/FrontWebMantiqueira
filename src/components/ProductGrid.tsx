@@ -12,7 +12,8 @@ export default function ProductGrid({ products, emptyMessage }: Props) {
     return <p className="py-12 text-center text-muted">{emptyMessage}</p>;
   }
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    // Celular: 2 colunas, mais juntas. Do md em diante, como sempre.
+    <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-3 xl:grid-cols-4">
       {products.map((p, i) => (
         <Reveal key={p.id_produto} delay={(i % 4) * 80} className="h-full [&>*]:h-full">
           <ProductCard product={p} />

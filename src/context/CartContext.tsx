@@ -2,12 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { api, fetchAllPages } from '../api/client';
 import { track } from '../utils/events';
-import { readJson, writeJson } from '../utils/storage';
+import { QUANTIDADE_MAXIMA, toMultiple } from '../utils/quantidade';
 import type { CarrinhoApi, CartItem, Produto } from '../types';
 import { useAuth } from './AuthContext';
 
-const CART_KEY = 'mantiqueira.carrinho';
-const FAV_KEY = 'mantiqueira.favoritos';
+// Chaves antigas: o carrinho e os favoritos já ficaram guardados no navegador. Hoje ficam só na conta; apagamos o que sobrou.
+const CHAVES_ANTIGAS = ['mantiqueira.carrinho', 'mantiqueira.favoritos'];
+function limparCopiasAntigas() {
+  try {
+    for (const k of CHAVES_ANTIGAS) localStorage.removeItem(k);
+  } catch {
+    /* sem storage: nada a limpar */
+  }
+}
 
 type ProdutoBasico = Pick<Produto, 'id_produto' | 'nome' | 'imagem_url' | 'multiplo_venda'> &
   Partial<Pick<Produto, 'disponibilidade'>>;
@@ -31,24 +38,19 @@ interface CartValue {
 
 const CartContext = createContext<CartValue | null>(null);
 
-/** Arredonda para o múltiplo de venda mais próximo (sem passar de um teto, se houver). */
-export function toMultiple(qty: number, multiplo: number, max?: number): number {
-  const m = Math.max(1, multiplo);
-  let q = Math.max(m, Math.round(qty / m) * m);
-  if (max !== undefined) q = Math.min(q, Math.floor(max / m) * m);
-  return q;
-}
+export { toMultiple };
 
 const paraApi = (items: CartItem[]) => ({ itens: items.map((i) => ({ id_produto: i.id_produto, quantidade: i.quantidade })) });
 
-// Carrinho e favoritos são do cliente logado: ficam na conta (GET/PUT /carrinho e /favoritos), valem em qualquer
-// aparelho e alimentam o painel de carrinhos abandonados. O navegador guarda uma cópia só para o carrinho
-// aparecer na hora ao recarregar a página. Visitante não tem carrinho nem favoritos (é levado ao login).
+// Carrinho e favoritos são do cliente logado: ficam só na conta (GET/PUT /carrinho e /favoritos), valem em qualquer
+// aparelho e alimentam o painel de carrinhos abandonados. Nada fica guardado no navegador. Visitante não tem
+// carrinho nem favoritos (é levado ao login).
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const isCliente = user?.tipo === 'cliente';
-  const [items, setItems] = useState<CartItem[]>(() => readJson<CartItem[]>(CART_KEY, []));
-  const [favIds, setFavIds] = useState<number[]>(() => readJson<number[]>(FAV_KEY, []));
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [favIds, setFavIds] = useState<number[]>([]);
+  useEffect(limparCopiasAntigas, []);
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -62,7 +64,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const VAZIO_ITENS = useRef<CartItem[]>([]).current;
   const VAZIO_FAV = useRef<number[]>([]).current;
 
-  // Entrou ou saiu da conta: carrega o que está salvo na conta e junta com o que o visitante já tinha escolhido.
+  // Entrou ou saiu da conta: carrega o que está salvo na conta.
   useEffect(() => {
     if (!isCliente || !user) {
       if (syncedFor.current !== null) {
@@ -70,8 +72,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
         syncedFor.current = null;
         setItems([]);
         setFavIds([]);
-        writeJson(CART_KEY, []);
-        writeJson(FAV_KEY, []);
       }
       return;
     }
@@ -91,23 +91,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setItems(doServidor);
         setFavIds(favs.map((p) => p.id_produto));
       } catch {
-        // Sem resposta da API: segue com o que está no navegador e tenta salvar nas próximas mudanças.
+        // Sem resposta da API: começa vazio e salva na conta a partir das próximas mudanças.
         if (!cancelled) syncedFor.current = user.id;
       }
     })();
     return () => { cancelled = true; };
   }, [isCliente, user]);
 
-  // Guarda a cópia local e, para o cliente logado, salva o carrinho na conta (com uma pequena espera, para juntar cliques).
+  // Salva o carrinho na conta (com uma pequena espera, para juntar cliques).
   useEffect(() => {
-    writeJson(CART_KEY, items);
     if (!isCliente || !user || syncedFor.current !== user.id) return;
     const t = setTimeout(() => {
       api.put('/carrinho', paraApi(items)).catch(() => {});
     }, 600);
     return () => clearTimeout(t);
   }, [items, isCliente, user]);
-  useEffect(() => writeJson(FAV_KEY, favIds), [favIds]);
 
   const add = useCallback((produto: ProdutoBasico, quantidade?: number): AddResult => {
     if (!clienteRef.current) return { ok: false, message: 'Entre com o CNPJ da sua empresa para adicionar ao carrinho.' };
@@ -119,7 +117,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const prev = itemsRef.current;
     const current = prev.find((i) => i.id_produto === produto.id_produto)?.quantidade ?? 0;
     // A API não informa o estoque exato; a quantidade é conferida no checkout.
-    const next = toMultiple(current + step, m);
+    const next = toMultiple(current + step, m, QUANTIDADE_MAXIMA);
     const item: CartItem = {
       id_produto: produto.id_produto, quantidade: next, nome: produto.nome,
       imagem_url: produto.imagem_url, multiplo_venda: m,

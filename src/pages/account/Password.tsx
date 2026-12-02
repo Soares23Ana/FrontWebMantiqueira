@@ -38,7 +38,7 @@ export default function Password() {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-md rounded-3xl bg-white p-6">
+    <form onSubmit={submit} noValidate className="max-w-md rounded-panel bg-white p-6">
       <p className="text-sm text-muted">Recebeu uma senha temporária da equipe? Troque por uma só sua aqui. Depois da troca você entra de novo com a senha nova.</p>
       <FormError message={formError} />
       <PasswordField label="Senha atual" autoComplete="current-password" value={form.senha_atual} onChange={(e) => setForm({ ...form, senha_atual: e.target.value })} error={errors.senha_atual} />

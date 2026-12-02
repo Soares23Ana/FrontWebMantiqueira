@@ -36,7 +36,7 @@ export default function HoverZoom({ src, alt, className = '' }: Props) {
         className={`relative cursor-zoom-in overflow-hidden ${className}`}>
         <img src={src} alt={alt} draggable={false}
           style={{ transformOrigin: origin, transform: hover ? 'scale(2.2)' : 'scale(1)' }}
-          className={`h-full max-h-[28rem] w-full select-none object-contain transition-transform duration-200 ease-out ${escuro ? 'rounded-2xl bg-[#fff] p-4' : 'mix-blend-multiply'}`} />
+          className={`h-full max-h-[28rem] w-full select-none object-contain transition-transform duration-200 ease-out ${escuro ? 'rounded-card bg-[#fff] p-4' : 'mix-blend-multiply'}`} />
         <span className={`pointer-events-none absolute bottom-3 right-3 text-ink/60 transition-opacity ${hover ? 'opacity-0' : 'opacity-100'}`}>
           <Icon name="plus" />
         </span>
@@ -47,7 +47,7 @@ export default function HoverZoom({ src, alt, className = '' }: Props) {
             className="absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full bg-white text-ink">
             <Icon name="close" />
           </button>
-          <img src={src} alt={alt} onClick={(e) => e.stopPropagation()} className="max-h-[90vh] max-w-full rounded-xl bg-[#fff] object-contain p-4" />
+          <img src={src} alt={alt} onClick={(e) => e.stopPropagation()} className="max-h-[90vh] max-w-full rounded-box bg-[#fff] object-contain p-4" />
         </div>
       )}
     </>

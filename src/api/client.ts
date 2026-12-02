@@ -1,7 +1,7 @@
 // Cliente HTTP da API Mantiqueira (/api/v1). Em desenvolvimento o Vite faz proxy para http://localhost:3000;
 // em produção defina VITE_API_URL (ex.: https://api.mantiqueira.com.br).
 export const API_ORIGIN = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-const API_BASE = `${API_ORIGIN}/api/v1`;
+export const API_BASE = `${API_ORIGIN}/api/v1`;
 const TOKEN_KEY = 'mantiqueira.token';
 
 export interface ErrorDetail {
@@ -10,6 +10,8 @@ export interface ErrorDetail {
   [key: string]: unknown;
 }
 
+export const MENSAGEM_ATUALIZANDO = 'O sistema está sendo atualizado. Fale com a equipe técnica.';
+
 // Erro no formato único da API: { sucesso: false, mensagem, codigo, detalhes }.
 export class ApiError extends Error {
   status: number;
@@ -17,7 +19,8 @@ export class ApiError extends Error {
   detalhes: unknown;
 
   constructor(status: number, mensagem: string, codigo: string, detalhes?: unknown) {
-    super(mensagem);
+    // 503 MIGRATIONS_PENDENTES: o back está esperando uma atualização do banco. Mensagem fixa e clara para a equipe.
+    super(codigo === 'MIGRATIONS_PENDENTES' ? MENSAGEM_ATUALIZANDO : mensagem);
     this.status = status;
     this.codigo = codigo;
     this.detalhes = detalhes;
@@ -57,7 +60,7 @@ export const setUnauthorizedHandler = (fn: (() => void) | null) => {
   onUnauthorized = fn;
 };
 
-type Query = Record<string, string | number | boolean | null | undefined>;
+export type Query = Record<string, string | number | boolean | null | undefined>;
 
 export function buildQuery(query?: Query): string {
   if (!query) return '';
@@ -134,11 +137,72 @@ export async function fetchAllPages<T>(path: string, key: string, query: Query =
   return out;
 }
 
-/** Imagens em /arquivos/... são servidas pela API; as de /img/... ficam no próprio front. */
+/** Imagem padrão dos produtos sem foto (neutra, funciona no claro e no noturno). */
+export const SEM_FOTO = '/img/sem-foto.svg';
+
+/** Imagens em /arquivos/... são servidas pela API; as de /img/... ficam no próprio front. Sem imagem: a foto padrão. */
 export function imageUrl(url: string | null | undefined): string {
-  if (!url) return '/logo-vertical.png';
+  if (!url) return SEM_FOTO;
   if (url.startsWith('/arquivos/')) return `${API_ORIGIN}${url}`;
   return url;
+}
+
+/** Foto de um produto: a padrão quando a API diz `sem_foto` ou não manda imagem. */
+export const temFoto = (p: { imagem_url?: string | null; sem_foto?: boolean } | null | undefined) => !!p?.imagem_url && p.sem_foto !== true;
+export const fotoProduto = (p: { imagem_url?: string | null; sem_foto?: boolean } | null | undefined) => imageUrl(temFoto(p) ? p!.imagem_url : null);
+
+/** Baixa um arquivo da API com o token (ex.: modelos de planilha, relatório CSV) e salva com o nome dado. */
+export async function baixarArquivo(path: string, nomeArquivo: string): Promise<void> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError(0, 'Não foi possível falar com o servidor. Verifique sua conexão e tente de novo.', 'SEM_CONEXAO');
+  }
+  if (!res.ok) {
+    let d: { mensagem?: string; codigo?: string } = {};
+    try { d = JSON.parse(await res.text()); } catch { /* sem corpo JSON */ }
+    throw new ApiError(res.status, d.mensagem ?? 'Não foi possível baixar o arquivo.', d.codigo ?? 'ERRO');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nomeArquivo;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export interface EnvioComProgresso<T> {
+  promessa: Promise<T>;
+  cancelar: () => void;
+}
+
+/**
+ * Envia um formulário (multipart) mostrando o progresso, com XMLHttpRequest (o fetch não informa o envio).
+ * Usado na importação completa, em que o ZIP de fotos pode ter até 200 MB. Erros no mesmo formato de request().
+ */
+export function enviarComProgresso<T>(path: string, form: FormData, aoProgredir: (fracao: number) => void): EnvioComProgresso<T> {
+  const xhr = new XMLHttpRequest();
+  const promessa = new Promise<T>((resolve, reject) => {
+    xhr.open('POST', `${API_BASE}${path}`);
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) aoProgredir(e.loaded / e.total); };
+    xhr.onload = () => {
+      let data: unknown = null;
+      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { data = null; }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
+      const d = (data ?? {}) as { mensagem?: string; codigo?: string; detalhes?: unknown };
+      if (xhr.status === 401 && token && d.codigo === 'NAO_AUTENTICADO') onUnauthorized?.();
+      reject(new ApiError(xhr.status, d.mensagem ?? 'Algo deu errado. Tente novamente.', d.codigo ?? 'ERRO', d.detalhes));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'Não foi possível falar com o servidor. Verifique sua conexão e tente de novo.', 'SEM_CONEXAO'));
+    xhr.onabort = () => reject(new ApiError(0, 'Envio cancelado.', 'CANCELADO'));
+    xhr.send(form);
+  });
+  return { promessa, cancelar: () => xhr.abort() };
 }
 
 export const errorMessage = (e: unknown) =>

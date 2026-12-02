@@ -10,5 +10,5 @@ const styles: Record<StatusPedido, string> = {
 };
 
 export default function StatusBadge({ status }: { status: StatusPedido }) {
-  return <span className={`whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${styles[status] ?? 'bg-surface'}`}>{status}</span>;
+  return <span className={`whitespace-nowrap rounded-pill px-3 py-1 text-sm font-medium ${styles[status] ?? 'bg-surface'}`}>{status}</span>;
 }

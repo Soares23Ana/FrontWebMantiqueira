@@ -18,21 +18,24 @@ import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
 import { formatDateTime, toLocalInput } from '../../utils/format';
 import type { Banner, BlocoCms, Destino, SituacaoBanner } from '../../types';
+import ToggleSalvando from '../../components/manager/ToggleSalvando';
+import { useAcao } from '../../hooks/useAcao';
+import CmsPaginaInicial from './CmsPaginaInicial';
 
-type Aba = 'Banners' | 'Pop-up' | 'Blocos de texto';
+type Aba = 'Página inicial' | 'Banners' | 'Pop-up' | 'Blocos de texto';
 
 // A aba "Blocos de texto" fica escondida: o site público ainda não tem página que exiba esses blocos.
 // O código continua aqui; para reativar, troque para true (ver o README).
 const MOSTRAR_BLOCOS: boolean = false;
-const ABAS: Aba[] = MOSTRAR_BLOCOS ? ['Banners', 'Pop-up', 'Blocos de texto'] : ['Banners', 'Pop-up'];
+const ABAS: Aba[] = MOSTRAR_BLOCOS ? ['Banners', 'Pop-up', 'Página inicial', 'Blocos de texto'] : ['Banners', 'Pop-up', 'Página inicial'];
 
 export default function Cms() {
   const [tab, setTab] = useState<Aba>('Banners');
   return (
     <>
-      <SectionHeader title="Conteúdo (CMS)" subtitle="Banners e pop-up da página inicial">
+      <SectionHeader title="Conteúdo (CMS)">
         <a href={import.meta.env.BASE_URL} target="_blank" rel="noopener noreferrer"
-          className="rounded-full px-3 py-2 text-sm font-medium text-brand underline hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+          className="rounded-control px-3 py-2 text-sm font-medium text-brand underline hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
           Ver como fica na loja
         </a>
       </SectionHeader>
@@ -40,6 +43,7 @@ export default function Cms() {
       <div role="tabpanel" id="painel-cms">
         {tab === 'Banners' && <Banners />}
         {tab === 'Pop-up' && <PopupTab />}
+        {tab === 'Página inicial' && <CmsPaginaInicial />}
         {MOSTRAR_BLOCOS && tab === 'Blocos de texto' && <Blocks />}
       </div>
     </>
@@ -72,16 +76,18 @@ function Banners() {
     }
   };
 
-  const toggle = async (b: Banner, ativo: boolean) => {
-    // o botão desliza na hora; se o servidor recusar, a lista é recarregada e ele volta
-    setData((prev) => prev && { banners: prev.banners.map((x) => (x.id_banner === b.id_banner ? { ...x, ativo } : x)) });
-    try {
-      await api.patch(`/cms/${b.id_banner}`, { ativo });
-      reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-      reload();
-    }
+  // O botão desliza na hora, mostra "salvando" e o ✓; se o servidor recusar, volta como estava.
+  const acao = useAcao();
+  const marcarAtivo = (id: number, ativo: boolean) =>
+    setData((prev) => prev && { banners: prev.banners.map((x) => (x.id_banner === id ? { ...x, ativo } : x)) });
+  const toggle = (b: Banner, ativo: boolean): void => {
+    void acao.executar(`banner-${b.id_banner}`, {
+      aplicar: () => marcarAtivo(b.id_banner, ativo),
+      reverter: () => marcarAtivo(b.id_banner, !ativo),
+      chamada: () => api.patch(`/cms/${b.id_banner}`, { ativo }),
+      sucesso: ativo ? 'Banner no ar' : 'Banner desativado',
+      desfazer: () => toggle(b, !ativo),
+    });
   };
 
   const remove = async (b: Banner) => {
@@ -96,11 +102,10 @@ function Banners() {
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 bg-white p-5">
+    <div className="rounded-card border border-black/10 bg-white p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-extrabold">Slider da página inicial</h3>
-          <p className="text-sm text-muted">A ordem abaixo é a ordem de exibição. Sem banners no ar, a home mostra a abertura padrão.</p>
         </div>
         <Button variant="accent" onClick={() => setEditing('novo')}><Icon name="plus" className="mr-1 inline h-5 w-5 align-text-bottom" />Adicionar banner</Button>
       </div>
@@ -108,37 +113,37 @@ function Banners() {
       {error && <ErrorState error={error} onRetry={reload} className="py-6" />}
       {data && banners.length === 0 && <p className="py-6 text-center text-muted">Nenhum banner cadastrado.</p>}
       {data && banners.length > 0 && !banners.some((b) => b.situacao === 'no_ar') && (
-        <p role="status" className="mb-4 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-800">
+        <p role="status" className="mb-4 rounded-box bg-amber-100 px-4 py-3 text-sm text-amber-800">
           Nenhum banner está no ar. A página inicial mostra a abertura padrão. Ative um banner e escolha para onde ele leva.
         </p>
       )}
       <ul className="grid gap-3">
         {banners.map((b, i) => (
-          <li key={b.id_banner} className={`flex flex-wrap items-center gap-3 rounded-xl border border-black/10 p-3 ${b.situacao === 'no_ar' ? '' : 'opacity-70'}`}>
+          <li key={b.id_banner} className={`flex flex-wrap items-center gap-3 rounded-box border border-black/10 p-3 ${b.situacao === 'no_ar' ? '' : 'opacity-70'}`}>
             <BannerPreview title={b.titulo} image={imageUrl(b.imagem_url)} className="aspect-[1920/700] w-40 shrink-0 sm:w-48" />
             <div className="min-w-40 flex-1">
               <p className="font-medium">{b.titulo}</p>
               <p className={`truncate text-sm ${textoDestino(b).temDestino ? 'font-medium text-ink' : 'text-muted'}`}>{textoDestino(b).texto}</p>
               <p className="text-xs text-muted">
-                <span className={`mr-2 rounded-full px-2 py-0.5 font-medium ${SITUACAO[b.situacao][1]}`}>{SITUACAO[b.situacao][0]}</span>
+                <span className={`mr-2 rounded-pill px-2 py-0.5 font-medium ${SITUACAO[b.situacao][1]}`}>{SITUACAO[b.situacao][0]}</span>
                 {b.inicio_em || b.fim_em ? `${b.inicio_em ? formatDateTime(b.inicio_em) : '…'} até ${b.fim_em ? formatDateTime(b.fim_em) : '…'}` : 'Sem período'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Toggle checked={b.ativo} label={`Ativar ${b.titulo}`} onChange={(v) => toggle(b, v)} />
-              <div role="group" aria-label={`Ordem de ${b.titulo}`} className="flex items-center rounded-full bg-surface">
-                <IconButton icon="up" label={`Subir ${b.titulo}`} disabled={i === 0} onClick={() => move(i, -1)} />
-                <IconButton icon="down" label={`Descer ${b.titulo}`} disabled={i === banners.length - 1} onClick={() => move(i, 1)} />
+              <ToggleSalvando checked={b.ativo} label={`Ativar ${b.titulo}`} estado={acao.estado(`banner-${b.id_banner}`)} onChange={(v) => toggle(b, v)} />
+              <div role="group" aria-label={`Ordem de ${b.titulo}`} className="flex items-center rounded-pill bg-surface">
+                <IconButton icon="up" label={`Subir ${b.titulo}`} title="Subir na ordem" disabled={i === 0} onClick={() => move(i, -1)} />
+                <IconButton icon="down" label={`Descer ${b.titulo}`} title="Descer na ordem" disabled={i === banners.length - 1} onClick={() => move(i, 1)} />
               </div>
               <div className="flex items-center border-l border-black/10 pl-2">
-                <IconButton icon="edit" label={`Editar ${b.titulo}`} onClick={() => setEditing(b)} />
+                <IconButton icon="edit" label={`Editar ${b.titulo}`} title="Editar banner" onClick={() => setEditing(b)} />
                 {confirmId === b.id_banner ? (
                   <span className="ml-1 flex items-center gap-1">
                     <Button variant="accent" className="px-3 py-1 text-sm" onClick={() => remove(b)}>Excluir</Button>
                     <Button variant="ghost" className="px-3 py-1 text-sm" onClick={() => setConfirmId(null)}>Não</Button>
                   </span>
                 ) : (
-                  <IconButton icon="trash" label={`Excluir ${b.titulo}`} danger="hover" onClick={() => setConfirmId(b.id_banner)} />
+                  <IconButton icon="trash" label={`Excluir ${b.titulo}`} title="Excluir banner" danger="hover" onClick={() => setConfirmId(b.id_banner)} />
                 )}
               </div>
             </div>
@@ -244,7 +249,7 @@ function BannerFormModal({ banner, onClose, onSaved }: { banner: Banner | null; 
           <BannerPreview title={titulo || 'Pré-visualização'} image={preview} className="aspect-[1920/700] w-full" />
           <ImagePicker ariaLabel="Escolher imagem" fileName={file?.name} onPick={onPick} />
           {avisoProporcao && (
-            <p role="status" className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-800">Esta imagem tem proporção diferente de 1920 × 700 e será recortada no site.</p>
+            <p role="status" className="rounded-box bg-amber-100 px-3 py-2 text-sm text-amber-800">Esta imagem tem proporção diferente de 1920 × 700 e será recortada no site.</p>
           )}
           {errors.imagem && <small role="alert" className="text-accent">{errors.imagem}</small>}
         </div>
@@ -301,14 +306,14 @@ function Contador({ n, max }: { n: number; max: number }) {
 // Como o pop-up aparece na loja (mesmo estilo de src/components/PopupCms.tsx), atualizado enquanto a pessoa digita.
 function PopupPreview({ titulo, texto, imagem, temDestino }: { titulo: string; texto: string; imagem: string; temDestino: boolean }) {
   return (
-    <section aria-label="Pré-visualização do pop-up" className="rounded-2xl bg-black/5 p-4">
+    <section aria-label="Pré-visualização do pop-up" className="rounded-card bg-black/5 p-4">
       <h4 className="mb-3 text-sm font-extrabold text-muted">Pré-visualização</h4>
-      <div className="mx-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
+      <div className="mx-auto w-full max-w-md overflow-hidden rounded-panel bg-white shadow-2xl">
         {imagem && <img src={imagem} alt="" className="max-h-64 w-full object-cover" />}
         <div className="p-6 text-center">
           <h2 className={`text-2xl font-extrabold ${titulo.trim() ? '' : 'text-muted'}`}>{titulo.trim() || 'Título do pop-up'}</h2>
           {texto.trim() && <p className="mt-2 whitespace-pre-line text-muted">{texto}</p>}
-          {temDestino && <span className="mt-5 inline-block rounded-full bg-accent px-6 py-3 font-extrabold text-white">Ver agora</span>}
+          {temDestino && <span className="mt-5 inline-block rounded-cta bg-accent px-6 py-3 font-extrabold text-white">Ver agora</span>}
         </div>
       </div>
     </section>
@@ -427,13 +432,13 @@ function PopupTab() {
   const situ = data ? situacaoPopup(data) : null;
 
   return (
-    <div className="rounded-2xl border border-black/10 bg-white p-5">
+    <div className="rounded-card border border-black/10 bg-white p-5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-extrabold">Pop-up da página inicial</h3>
             {loaded && (situ ? (
-              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${SITUACAO_POPUP[situ][1]}`}>{SITUACAO_POPUP[situ][0]}</span>
+              <span className={`rounded-pill px-2 py-0.5 text-xs font-medium ${SITUACAO_POPUP[situ][1]}`}>{SITUACAO_POPUP[situ][0]}</span>
             ) : (
               <span className="text-xs text-muted">Nenhum pop-up cadastrado</span>
             ))}
@@ -523,7 +528,7 @@ function Blocks() {
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 bg-white p-5">
+    <div className="rounded-card border border-black/10 bg-white p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-extrabold">Blocos de texto</h3>
@@ -536,12 +541,12 @@ function Blocks() {
       {data?.blocos.length === 0 && <p className="py-6 text-center text-muted">Nenhum bloco cadastrado.</p>}
       <ul className="grid gap-3">
         {data?.blocos.map((b) => (
-          <li key={b.chave} className={`rounded-xl border border-black/10 p-4 ${b.ativo ? '' : 'opacity-60'}`}>
+          <li key={b.chave} className={`rounded-box border border-black/10 p-4 ${b.ativo ? '' : 'opacity-60'}`}>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="flex-1 font-extrabold">{b.titulo} <span className="ml-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">{b.chave}</span></p>
+              <p className="flex-1 font-extrabold">{b.titulo} <span className="ml-1 rounded-pill bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">{b.chave}</span></p>
               <Toggle checked={b.ativo} label={`Ativar bloco ${b.titulo}`} onChange={(v) => toggle(b, v)} />
-              <IconButton icon="edit" label="Editar" onClick={() => setEditing(b)} />
-              <IconButton icon="trash" label="Excluir" danger onClick={() => remove(b)} />
+              <IconButton icon="edit" label={`Editar o bloco ${b.chave}`} title="Editar bloco" onClick={() => setEditing(b)} />
+              <IconButton icon="trash" label={`Excluir o bloco ${b.chave}`} title="Excluir bloco" danger onClick={() => remove(b)} />
             </div>
             <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm text-muted">{b.conteudo}</p>
             <p className="mt-1 text-xs text-muted">Atualizado em {formatDateTime(b.atualizado_em)}</p>

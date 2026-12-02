@@ -1,239 +1,71 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
-import { api, errorMessage } from '../../api/client';
-import Button from '../../components/Button';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api } from '../../api/client';
 import Icon from '../../components/Icon';
-import ChipFilter from '../../components/manager/ChipFilter';
-import Modal from '../../components/manager/Modal';
-import Pagination from '../../components/manager/Pagination';
 import SectionHeader from '../../components/manager/SectionHeader';
-import TableCard from '../../components/manager/TableCard';
-import Toggle from '../../components/manager/Toggle';
-import { ErrorState, FormError, Loading } from '../../components/State';
-import { useToast } from '../../context/ToastContext';
 import { useApi } from '../../hooks/useApi';
-import { formatDateTime } from '../../utils/format';
-import type { ErroImportacao, Importacao, Paginacao } from '../../types';
-import { useManager } from './ManagerLayout';
+import type { Paginacao } from '../../types';
+import { plural } from '../../utils/plural';
+import Assistente from './importacao/Assistente';
+import Historico from './importacao/Historico';
+import MapasErp, { TIPO_DA_URL } from './importacao/MapasErp';
 
-interface Resultado {
-  mensagem: string;
-  id_sincronizacao: number;
-  status: Importacao['status'];
-  relatorio: {
-    simulado: boolean; linhas: number; criados: number; atualizados: number; inalterados: number; desativados: number;
-    com_erro: number; categorias_criadas: number; marcas_criadas: number; movimentacoes_estoque: number;
-    formato?: string; skus_trocados?: number; total_descontado?: number; produtos_com_desconto?: number;
-    abreviacoes_pendentes?: { abreviacao: string; ocorrencias: number; exemplo: string }[];
-    categorias_sem_mapa?: string[]; colunas_ignoradas?: string[];
-    erros: ErroImportacao[]; avisos: (string | ErroImportacao)[];
-  };
-}
+type Visao = 'importar' | 'mapas' | 'historico';
+// ?aba= continua valendo (links dos avisos do painel e do README): mapas e historico abrem essas telas; o resto, a importação.
+const VISAO_DA_URL: Record<string, Visao> = { mapas: 'mapas', historico: 'historico' };
+const TITULO: Record<Visao, string> = { importar: 'Importação de produtos', mapas: 'Traduções do sistema da empresa', historico: 'Importações anteriores' };
 
-const STATUS_STYLE: Record<string, string> = {
-  sucesso: 'bg-green-100 text-green-800',
-  parcial: 'bg-amber-100 text-amber-800',
-  falha: 'bg-accent/10 text-accent',
-  em_andamento: 'bg-brand/10 text-brand',
-};
+const LINK = 'inline-flex min-h-11 items-center gap-1 rounded-control px-2 font-extrabold text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand';
 
-const TIPO_LABEL: Record<string, string> = {
-  importacao_manual: 'Upload manual',
-  catalogo: 'Catálogo (job)',
-  carga_completa: 'Carga completa',
-  estoque: 'Estoque',
-};
-
-const tipoOptions = ['Todos', 'Upload manual', 'Catálogo (job)', 'Carga completa', 'Estoque'] as const;
-const tipoValue: Record<(typeof tipoOptions)[number], string> = {
-  Todos: '', 'Upload manual': 'importacao_manual', 'Catálogo (job)': 'catalogo', 'Carga completa': 'carga_completa', Estoque: 'estoque',
-};
-
-// Importação de catálogo/estoque por planilha (.xlsx ou CSV): é a demonstração da integração de dados.
+// /gestor/importacao: uma tela guiada (1 Enviar, 2 Conferir, 3 Ajustar, 4 Concluir). As traduções e as importações
+// anteriores ficam em links no rodapé.
 export default function Imports() {
-  const toast = useToast();
-  const { refreshCounters } = useManager();
-  const [file, setFile] = useState<File | null>(null);
-  const [simular, setSimular] = useState(true);
-  const [cargaCompleta, setCargaCompleta] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [formError, setFormError] = useState('');
-  const [resultado, setResultado] = useState<Resultado | null>(null);
-  const [tipo, setTipo] = useState<(typeof tipoOptions)[number]>('Todos');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [detailId, setDetailId] = useState<number | null>(null);
-  const historico = useApi(
-    () => api.get<{ importacoes: Importacao[]; paginacao: Paginacao }>('/produtos/importacoes', { tipo: tipoValue[tipo], pagina: page, limite: pageSize }),
-    [tipo, page, pageSize],
-  );
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!file) return setFormError('Escolha uma planilha .xlsx ou um arquivo .csv.');
-    if (!/\.(xlsx|csv)$/i.test(file.name)) return setFormError('Use uma planilha .xlsx ou um arquivo .csv. Para .xls, salve como .xlsx ou CSV.');
-    if (file.size > 5 * 1024 * 1024) return setFormError('O arquivo deve ter até 5 MB.');
-    setSending(true);
-    setFormError('');
-    setResultado(null);
-    const fd = new FormData();
-    fd.append('arquivo', file);
-    try {
-      const r = await api.post<Resultado>('/produtos/importar', fd, { simular: simular || undefined, carga_completa: cargaCompleta || undefined });
-      setResultado(r);
-      toast(r.mensagem, r.status === 'falha' ? 'error' : 'success');
-      historico.reload();
-      if (!simular) refreshCounters();
-    } catch (err) {
-      setFormError(errorMessage(err));
-    } finally {
-      setSending(false);
-    }
+  const [params, setParams] = useSearchParams();
+  const visao: Visao = VISAO_DA_URL[params.get('aba') ?? ''] ?? 'importar';
+  // Lote aberto pelas importações anteriores: o assistente continua de onde ele parou.
+  const [idAberto, setIdAberto] = useState<number | null>(null);
+  const ir = (v: Visao) => {
+    const p = new URLSearchParams(params);
+    if (v === 'importar') p.delete('aba');
+    else p.set('aba', v);
+    setParams(p);
+    window.scrollTo({ top: 0 });
   };
+  // Categorias do sistema da empresa que ainda não têm lugar no site.
+  const pendentes = useApi(() => api.get<{ paginacao: Paginacao }>('/mapas/categorias-erp', { pendentes: true, pagina: 1, limite: 1 }), [visao]);
+  const nPendentes = pendentes.data?.paginacao.total ?? 0;
 
   return (
     <>
-      <SectionHeader title="Importação de catálogo" subtitle="Envie uma planilha (.xlsx) ou CSV para criar ou atualizar produtos e estoque. Use a simulação para conferir antes de gravar." />
-      <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <form onSubmit={submit} className="rounded-2xl border border-black/10 bg-white p-5">
-          <FormError message={formError} />
-          <label className="grid cursor-pointer place-items-center gap-2 rounded-2xl border-2 border-dashed border-brand/30 p-8 text-center hover:bg-brand/5">
-            <Icon name="upload" className="h-8 w-8 text-brand" />
-            <span className="font-extrabold">{file ? file.name : 'Escolher planilha .xlsx ou CSV'}</span>
-            <span className="text-sm text-muted">Primeira aba do .xlsx · CSV com ; ou , · até 5 MB e 20.000 linhas · coluna sku (ou código) obrigatória</span>
-            <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResultado(null); }} />
-          </label>
-          <div className="mt-4 grid gap-3 text-sm">
-            <label className="flex items-start gap-3">
-              <Toggle checked={simular} label="Modo simulação" onChange={setSimular} />
-              <span><b>Modo simulação</b><span className="block text-muted">Valida e mostra o que mudaria, sem gravar nada.</span></span>
-            </label>
-            <label className="flex items-start gap-3">
-              <Toggle checked={cargaCompleta} label="Carga completa" onChange={setCargaCompleta} />
-              <span><b>Carga completa</b><span className="block text-muted">Desativa produtos que não estão no arquivo (só se o arquivo não tiver erros).</span></span>
-            </label>
+      <SectionHeader title={TITULO[visao]} />
+      <div className="space-y-6">
+        {nPendentes > 0 && visao !== 'mapas' && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-amber-300 bg-amber-50 px-4 py-2 text-amber-900 dark:border-amber-600/50 dark:bg-amber-900/20 dark:text-amber-100">
+            <Icon name="alert" className="h-5 w-5 shrink-0" />
+            <p className="min-w-0 flex-1 font-medium">
+              {nPendentes === 1 ? '1 categoria ainda sem lugar no site.' : `${plural(nPendentes, 'categoria', 'categorias')} ainda sem lugar no site.`}
+            </p>
+            <Link to="/gestor/importacao?aba=mapas" className={LINK}>Resolver</Link>
           </div>
-          <Button type="submit" variant={simular ? 'primary' : 'accent'} disabled={sending || !file} className="mt-5 w-full disabled:opacity-50">
-            {sending ? 'Processando...' : simular ? 'Simular importação' : 'Importar e gravar'}
-          </Button>
-          <p className="mt-3 text-xs text-muted">
-            Colunas aceitas: sku, nome, nome_erp, categoria, subcategoria, marca, descricao, destaques, imagem_url, ativo, estoque_minimo,
-            multiplo_venda, estoque, sku_antigo e gerado_em. Colunas ausentes não são alteradas. O estoque da planilha substitui o valor atual,
-            descontando os pedidos feitos depois de gerado_em (preencha essa coluna com a data e hora em que a planilha foi preparada).
-          </p>
-        </form>
+        )}
 
-        <div className="rounded-2xl border border-black/10 bg-white p-5">
-          <h3 className="mb-3 font-extrabold">Resultado</h3>
-          {!resultado && <p className="py-10 text-center text-muted">Envie um arquivo para ver o relatório aqui.</p>}
-          {resultado && <Report r={resultado.relatorio} status={resultado.status} mensagem={resultado.mensagem} />}
-        </div>
+        {visao !== 'importar' && (
+          <button type="button" onClick={() => ir('importar')} className={LINK}>
+            <Icon name="left" className="h-4 w-4" />Voltar para a importação
+          </button>
+        )}
+
+        {visao === 'importar' && <Assistente idInicial={idAberto} />}
+        {visao === 'mapas' && <MapasErp onMudou={pendentes.reload} tipoInicial={TIPO_DA_URL[params.get('tipo') ?? ''] ?? 'Categorias'} />}
+        {visao === 'historico' && <Historico onAbrir={(id) => { setIdAberto(id); ir('importar'); }} />}
+
+        {visao === 'importar' && (
+          <nav aria-label="Mais da importação" className="flex flex-wrap gap-x-4 gap-y-1 border-t border-black/10 pt-4 text-sm">
+            <button type="button" onClick={() => ir('mapas')} className={LINK}>Traduções do sistema da empresa</button>
+            <button type="button" onClick={() => ir('historico')} className={LINK}>Importações anteriores</button>
+          </nav>
+        )}
       </div>
-
-      <SectionHeader title="Histórico de sincronizações" subtitle="Uploads feitos aqui e os jobs automáticos (catálogo à meia-noite, estoque a cada 30 min)." />
-      <div className="mb-4"><ChipFilter label="Tipo" options={tipoOptions} value={tipo} onChange={(v) => { setTipo(v); setPage(1); }} /></div>
-      {historico.error ? <ErrorState error={historico.error} onRetry={historico.reload} /> : (
-        <TableCard headers={['Quando', 'Tipo', 'Status', 'Linhas', 'Criados / atualizados', 'Erros', 'Por', '']}
-          isEmpty={!historico.loading && historico.data?.importacoes.length === 0} empty="Nenhuma sincronização ainda."
-          footer={historico.data && <Pagination page={page} pageSize={pageSize} total={historico.data.paginacao.total} onPageChange={setPage}
-            onPageSizeChange={(s) => { setPageSize(s); setPage(1); }} />}>
-          {historico.loading && <tr><td colSpan={8}><Loading className="py-8" /></td></tr>}
-          {!historico.loading && historico.data?.importacoes.map((i) => (
-            <tr key={i.id_sincronizacao}>
-              <td className="px-4 py-3 text-sm">{formatDateTime(i.iniciado_em)}</td>
-              <td className="px-4 text-sm">{TIPO_LABEL[i.tipo] ?? i.tipo}{i.simulado && <span className="ml-1 rounded-full bg-surface px-2 py-0.5 text-xs">simulação</span>}</td>
-              <td className="px-4"><span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${STATUS_STYLE[i.status] ?? ''}`}>{i.status}</span></td>
-              <td className="px-4">{i.linhas}</td>
-              <td className="px-4 text-sm">{i.criados} / {i.atualizados}</td>
-              <td className={`px-4 ${i.com_erro ? 'font-extrabold text-accent' : ''}`}>{i.com_erro}</td>
-              <td className="px-4 text-sm text-muted">{i.usuario?.nome ?? `Job (${i.origem})`}</td>
-              <td className="px-4 text-right"><Button variant="ghost" className="px-3 py-1 text-sm" onClick={() => setDetailId(i.id_sincronizacao)}>Relatório</Button></td>
-            </tr>
-          ))}
-        </TableCard>
-      )}
-      {detailId && <ImportDetail id={detailId} onClose={() => setDetailId(null)} />}
     </>
-  );
-}
-
-function Report({ r, status, mensagem }: { r: Partial<Resultado['relatorio']> & { erros?: ErroImportacao[]; avisos?: (string | ErroImportacao)[] }; status: string; mensagem?: string | null }) {
-  const stats: [string, number | undefined][] = [
-    ['Linhas', r.linhas], ['Criados', r.criados], ['Atualizados', r.atualizados], ['Inalterados', r.inalterados],
-    ['Desativados', r.desativados], ['Com erro', r.com_erro], ['Mov. de estoque', r.movimentacoes_estoque],
-    ['SKUs trocados', r.skus_trocados], ['Estoque descontado', r.total_descontado],
-  ];
-  return (
-    <>
-      <p className="mb-3 flex flex-wrap items-center gap-2">
-        <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${STATUS_STYLE[status] ?? ''}`}>{status}</span>
-        {r.simulado && <span className="rounded-full bg-surface px-3 py-1 text-sm">Simulação: nada foi gravado</span>}
-      </p>
-      {mensagem && <p className="mb-3 text-sm text-muted">{mensagem}</p>}
-      <dl className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {stats.filter(([, v]) => v !== undefined).map(([k, v]) => (
-          <div key={k} className="rounded-xl bg-surface p-3 text-center">
-            <dt className="text-xs text-muted">{k}</dt>
-            <dd className={`text-xl font-extrabold ${k === 'Com erro' && v ? 'text-accent' : 'text-brand'}`}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {r.abreviacoes_pendentes && r.abreviacoes_pendentes.length > 0 && (
-        <>
-          <h4 className="mb-2 mt-4 font-extrabold text-amber-700">Abreviações do nome não expandidas</h4>
-          <ul className="grid gap-1 text-sm">
-            {r.abreviacoes_pendentes.map((a) => <li key={a.abreviacao} className="rounded-lg bg-amber-50 px-3 py-1.5"><b>{a.abreviacao}</b> ({a.ocorrencias}x), ex.: {a.exemplo}</li>)}
-          </ul>
-        </>
-      )}
-      {r.categorias_sem_mapa && r.categorias_sem_mapa.length > 0 && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-1.5 text-sm"><b>Categorias sem mapa:</b> {r.categorias_sem_mapa.join(', ')}</p>
-      )}
-      {r.colunas_ignoradas && r.colunas_ignoradas.length > 0 && (
-        <p className="mt-3 text-xs text-muted">Colunas ignoradas: {r.colunas_ignoradas.join(', ')}.</p>
-      )}
-      {r.erros && r.erros.length > 0 && (
-        <>
-          <h4 className="mb-2 mt-4 font-extrabold text-accent">Erros por linha</h4>
-          <div className="max-h-72 overflow-auto rounded-xl border border-black/10">
-            <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-surface text-muted"><tr><th className="p-2 font-medium">Linha</th><th className="font-medium">SKU</th><th className="font-medium">Campo</th><th className="font-medium">Problema</th></tr></thead>
-              <tbody className="[&>tr]:border-t [&>tr]:border-black/10">
-                {r.erros.map((e, i) => (
-                  <tr key={i}><td className="p-2">{e.linha}</td><td>{e.sku ?? '—'}</td><td>{e.campo ?? '—'}</td><td className="pr-2">{e.mensagem}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-      {r.avisos && r.avisos.length > 0 && (
-        <>
-          <h4 className="mb-2 mt-4 font-extrabold text-amber-700">Avisos</h4>
-          <ul className="grid gap-1 text-sm">
-            {r.avisos.map((a, i) => <li key={i} className="rounded-lg bg-amber-50 px-3 py-1.5">{typeof a === 'string' ? a : `Linha ${a.linha}: ${a.mensagem}`}</li>)}
-          </ul>
-        </>
-      )}
-    </>
-  );
-}
-
-function ImportDetail({ id, onClose }: { id: number; onClose: () => void }) {
-  const { data, loading, error, reload } = useApi(() => api.get<{ importacao: Importacao }>(`/produtos/importacoes/${id}`), [id]);
-  const i = data?.importacao;
-  return (
-    <Modal title={`Sincronização #${id}`} onClose={onClose} wide>
-      {loading && <Loading />}
-      {error && <ErrorState error={error} onRetry={reload} />}
-      {i && (
-        <>
-          <p className="mb-3 text-sm text-muted">
-            {TIPO_LABEL[i.tipo] ?? i.tipo} · {formatDateTime(i.iniciado_em)}{i.duracao_ms != null ? ` · ${(i.duracao_ms / 1000).toFixed(1)} s` : ''} · {i.usuario?.nome ?? `Job (${i.origem})`}
-          </p>
-          <Report r={{ ...i, erros: i.relatorio?.erros, avisos: i.relatorio?.avisos }} status={i.status} mensagem={i.mensagem} />
-        </>
-      )}
-    </Modal>
   );
 }

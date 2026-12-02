@@ -21,6 +21,8 @@ const CONFIGS = [
   cfg('meta_reposicao', 500),
   cfg('carrinho_abandonado_dias', 7),
   cfg('estoque_faixa_alta', 50),
+  cfg('horas_pedido_parado', 48),
+  cfg('prazo_minimo_dias_uteis', 2),
   cfg('whatsapp', '5519996727161', true),
   cfg('telefone_contato', '1936381010', true),
   cfg('email_contato', null, true),
@@ -52,8 +54,13 @@ describe('Menu e rota de Configurações', () => {
     const rota = managerRoutes.find((r) => r.path === 'configuracoes');
     const cms = managerRoutes.find((r) => r.path === 'cms');
     expect(rota).toBeTruthy();
-    expect((rota!.element as { type: unknown }).type).toBe(Configuracoes);
-    expect((cms!.element as { type: unknown }).type).toBe(Cms); // o CMS não tem guarda: Configurações também não
+    // As telas do gestor são carregadas sob demanda (React.lazy): a rota aponta direto para a tela, sem guarda extra,
+    // do mesmo jeito que o CMS.
+    const tipo = (r: typeof rota) => (r!.element as { type: { $$typeof?: symbol } }).type.$$typeof;
+    expect(tipo(rota)).toBe(Symbol.for('react.lazy'));
+    expect(tipo(cms)).toBe(Symbol.for('react.lazy'));
+    expect(Configuracoes).toBeTypeOf('function');
+    expect(Cms).toBeTypeOf('function');
   });
 });
 
@@ -63,11 +70,13 @@ describe('Configurações: regras do sistema', () => {
     expect(await screen.findByLabelText('Meta de reposição (unidades)')).toHaveValue(500);
     expect(screen.getByLabelText('Dias para considerar um carrinho abandonado')).toHaveValue(7);
     expect(screen.getByLabelText('Limite para mostrar ‘Mais de N disponíveis’')).toHaveValue(50);
+    expect(screen.getByLabelText('Horas para considerar um pedido parado')).toHaveValue(48);
+    expect(screen.getByLabelText('Prazo mínimo de entrega em dias úteis')).toHaveValue(2);
     expect(screen.getByText('Estoque-alvo usado na sugestão de compra dos alertas de reposição do painel.')).toBeVisible();
     expect(screen.getByText('Acima deste estoque, a loja mostra ‘Mais de N disponíveis’ em vez da quantidade exata.')).toBeVisible();
     const html = document.body.textContent ?? '';
-    for (const tecnica of ['meta_reposicao', 'carrinho_abandonado_dias', 'estoque_faixa_alta', 'chave_desconhecida_xyz', 'segredo', 'whatsapp']) expect(html).not.toContain(tecnica);
-    expect(screen.getAllByRole('spinbutton')).toHaveLength(3);
+    for (const tecnica of ['meta_reposicao', 'carrinho_abandonado_dias', 'estoque_faixa_alta', 'horas_pedido_parado', 'prazo_minimo_dias_uteis', 'chave_desconhecida_xyz', 'segredo', 'whatsapp']) expect(html).not.toContain(tecnica);
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(5);
   });
 
   it('Salvar começa desabilitado; validação por faixa mostra o erro no campo e não chama a API', async () => {
@@ -144,16 +153,17 @@ describe('Configurações: regras do sistema', () => {
 describe('Configurações: contatos públicos e aviso do topo', () => {
   const abrirContatos = async () => {
     render(<Configuracoes />);
-    await screen.findByText('Contato público');
+    await screen.findByText('Contato público e rodapé');
   };
 
-  it('o CMS ficou só com Banners e Pop-up e o subtítulo mudou', async () => {
+  it('o CMS tem Banners, Pop-up e Página inicial, sem subtítulo', async () => {
     render(<Cms />);
     expect(await screen.findByRole('tablist')).toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Banners', 'Pop-up']);
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Banners', 'Pop-up', 'Página inicial']);
     expect(screen.queryByRole('tab', { name: 'Contatos e avisos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Blocos de texto' })).not.toBeInTheDocument();
-    expect(screen.getByText('Banners e pop-up da página inicial')).toBeInTheDocument();
+    // Sem parágrafo explicativo sob o título (a explicação fica na ajuda).
+    expect(screen.queryByText('Banners e pop-up da página inicial')).not.toBeInTheDocument();
     expect(screen.queryByText(/contatos públicos/)).not.toBeInTheDocument();
     screen.getByRole('tab', { name: 'Banners' }).focus();
     await userEvent.keyboard('{ArrowRight}');
@@ -236,5 +246,34 @@ describe('Configurações: contatos públicos e aviso do topo', () => {
     expect(screen.getByTestId('previa-aviso')).toHaveTextContent('Novo aviso');
     await userEvent.click(screen.getAllByRole('button', { name: 'Salvar' })[2]);
     await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/configuracoes/aviso_topo', { valor: 'Novo aviso' }));
+  });
+});
+
+describe('Configurações: pedido parado e prazo mínimo de entrega', () => {
+  it('validam as faixas 1 a 720 horas e 1 a 15 dias úteis e salvam com PUT nas chaves certas', async () => {
+    render(<Configuracoes />);
+    const horas = await screen.findByLabelText('Horas para considerar um pedido parado');
+    const prazo = screen.getByLabelText('Prazo mínimo de entrega em dias úteis');
+    const salvar = screen.getAllByRole('button', { name: 'Salvar' })[0];
+
+    await userEvent.clear(horas);
+    await userEvent.type(horas, '721');
+    await userEvent.click(salvar);
+    expect(screen.getByRole('alert')).toHaveTextContent('Informe um número inteiro de 1 a 720.');
+
+    await userEvent.clear(horas);
+    await userEvent.type(horas, '24');
+    await userEvent.clear(prazo);
+    await userEvent.type(prazo, '16');
+    await userEvent.click(salvar);
+    expect(screen.getByRole('alert')).toHaveTextContent('Informe um número inteiro de 1 a 15.');
+    expect(api.put).not.toHaveBeenCalled();
+
+    await userEvent.clear(prazo);
+    await userEvent.type(prazo, '3');
+    await userEvent.click(salvar);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put).toHaveBeenCalledWith('/configuracoes/horas_pedido_parado', { valor: 24 });
+    expect(api.put).toHaveBeenCalledWith('/configuracoes/prazo_minimo_dias_uteis', { valor: 3 });
   });
 });

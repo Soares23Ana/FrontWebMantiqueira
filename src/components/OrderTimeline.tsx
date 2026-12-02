@@ -20,7 +20,7 @@ export default function OrderTimeline({ pedido }: { pedido: Pedido }) {
           ))}
         </ol>
       ) : (
-        <p className="mb-6 rounded-xl bg-surface p-3 text-sm text-muted">
+        <p className="mb-6 rounded-box bg-surface p-3 text-sm text-muted">
           Este pedido foi cancelado.{pedido.motivo_cancelamento && <> Motivo: <b className="text-ink">{pedido.motivo_cancelamento}</b></>}
         </p>
       )}

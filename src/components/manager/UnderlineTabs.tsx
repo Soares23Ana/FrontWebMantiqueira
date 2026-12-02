@@ -23,7 +23,7 @@ export default function UnderlineTabs<T extends string>({ tabs, value, onChange,
     document.getElementById(`${idPrefix}-${tabs.indexOf(prox)}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="flex gap-6 overflow-x-auto border-b border-black/10">
+    <div role="tablist" aria-label={label} className="sem-barra flex gap-6 overflow-x-auto overflow-y-hidden border-b border-black/10">
       {tabs.map((a, i) => (
         <button key={a} id={`${idPrefix}-${i}`} type="button" role="tab" aria-selected={value === a} aria-controls={panelId} tabIndex={value === a ? 0 : -1}
           onClick={() => onChange(a)} onKeyDown={onKeyDown}

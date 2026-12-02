@@ -16,11 +16,11 @@ describe('Gráfico de pedidos por dia', () => {
 
   it('mostra o resumo: total, feitos, cancelados e o maior dia', () => {
     render(<OrdersChart dias={dias} />);
-    expect(screen.getByText(/pedido\(s\)$/, { selector: 'span' })).toHaveTextContent('13 pedido(s)'); // total
+    expect(screen.getByText(/pedidos$/, { selector: 'span' })).toHaveTextContent('13 pedidos'); // total
     expect(screen.getByText(/^feitos$/)).toHaveTextContent('12 feitos');           // 13 - 1 cancelado
-    expect(screen.getByText(/^cancelados$/)).toHaveTextContent('1 cancelados');
+    expect(screen.getByText(/^cancelado$/)).toHaveTextContent('1 cancelado');
     expect(screen.getByText(/Maior dia:/)).toHaveTextContent('02/11/2026');
-    expect(screen.getByRole('img')).toHaveAccessibleName('Pedidos por dia: 13 no período, 1 cancelado(s)');
+    expect(screen.getByRole('img')).toHaveAccessibleName('Pedidos por dia: 13 no período, 1 cancelado');
   });
 
   it('o eixo termina num número redondo (múltiplo de 4)', () => {

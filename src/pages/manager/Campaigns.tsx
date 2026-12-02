@@ -13,6 +13,9 @@ import { useToast } from '../../context/ToastContext';
 import { useApi, useDebounced } from '../../hooks/useApi';
 import { formatDateTime, toLocalInput } from '../../utils/format';
 import type { Campanha, Paginacao, Produto, SituacaoCampanha } from '../../types';
+import { plural } from '../../utils/plural';
+import { IndicadorAcao } from '../../components/manager/ToggleSalvando';
+import { TEMPO_CONFIRMACAO, useAcao } from '../../hooks/useAcao';
 
 const options = ['Todas', 'Ativa', 'Agendada', 'Encerrada'] as const;
 const situacaoValue: Record<(typeof options)[number], string> = { Todas: '', Ativa: 'ativa', Agendada: 'agendada', Encerrada: 'encerrada' };
@@ -40,33 +43,38 @@ export default function Campaigns() {
     }
   };
 
-  const endNow = async (c: Campanha) => {
-    try {
-      await api.patch(`/campanhas/${c.id_campanha}`, { fim_em: new Date().toISOString() });
-      toast('Campanha encerrada.');
-      reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
+  // "Encerrar agora": trava o botão, mostra "salvando" e o ✓; "Desfazer" devolve a data de fim anterior.
+  const acao = useAcao();
+  const endNow = (c: Campanha): void => {
+    void acao.executar(`campanha-${c.id_campanha}`, {
+      chamada: () => api.patch(`/campanhas/${c.id_campanha}`, { fim_em: new Date().toISOString() }),
+      sucesso: 'Campanha encerrada',
+      desfazer: () => void acao.executar(`campanha-${c.id_campanha}`, {
+        chamada: () => api.patch(`/campanhas/${c.id_campanha}`, { fim_em: c.fim_em }),
+        sucesso: 'Campanha reaberta',
+        depois: reload,
+      }),
+      depois: () => setTimeout(reload, TEMPO_CONFIRMACAO),
+    });
   };
 
   return (
     <>
-      <SectionHeader title="Campanhas" subtitle="Selos de texto (ex.: “Leve 8 pague 6”) com período e produtos. Não aplicam desconto.">
+      <SectionHeader title="Campanhas">
         <Button variant="accent" onClick={() => setEditing('nova')}><Icon name="plus" className="mr-1 inline h-5 w-5 align-text-bottom" />Nova campanha</Button>
       </SectionHeader>
       <div className="mb-4"><ChipFilter label="Situação" options={options} value={filtro} onChange={setFiltro} /></div>
       {loading && <Loading />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data?.campanhas.length === 0 && <p className="rounded-2xl bg-white py-12 text-center text-muted">Nenhuma campanha.</p>}
+      {data?.campanhas.length === 0 && <p className="rounded-card bg-white py-12 text-center text-muted">Nenhuma campanha.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {data?.campanhas.map((c) => (
-          <article key={c.id_campanha} className="flex items-start gap-3 rounded-2xl border border-black/10 bg-white p-5">
+          <article key={c.id_campanha} className="flex items-start gap-3 rounded-card border border-black/10 bg-white p-5">
             {/* o texto fica centralizado na área da esquerda; os ícones ocupam a coluna da direita */}
             <div className="flex min-w-0 flex-1 flex-col items-center text-center">
-              <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${SITUACAO[c.situacao]}`}>{c.situacao}</span>
+              <span className={`inline-block rounded-pill px-3 py-1 text-xs font-medium ${SITUACAO[c.situacao]}`}>{c.situacao}</span>
               <h3 className="mt-2 text-lg font-extrabold">{c.titulo}</h3>
-              {c.selo && <span className="mt-1 inline-block rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-white">{c.selo}</span>}
+              {c.selo && <span className="mt-1 inline-block rounded-pill bg-accent px-3 py-1 text-xs font-extrabold text-white">{c.selo}</span>}
               <p className="mt-2 text-sm text-muted">{formatDateTime(c.inicio_em)} até {formatDateTime(c.fim_em)}</p>
               <div className="mt-3 flex flex-wrap justify-center gap-1">
                 {c.produtos.slice(0, 10).map((p) => (
@@ -75,12 +83,18 @@ export default function Campaigns() {
                 ))}
                 {c.total_produtos > 10 && <span className="grid h-10 w-10 place-items-center rounded-lg bg-surface text-xs">+{c.total_produtos - 10}</span>}
               </div>
-              <p className="mt-2 text-xs text-muted">{c.total_produtos} produto(s)</p>
-              {c.situacao === 'ativa' && <button onClick={() => endNow(c)} className="mt-2 text-sm font-extrabold text-accent">Encerrar agora</button>}
+              <p className="mt-2 text-xs text-muted">{plural(c.total_produtos, 'produto', 'produtos')}</p>
+              {c.situacao === 'ativa' && (
+                <span className="mt-2 inline-flex items-center gap-2">
+                  <button type="button" onClick={() => endNow(c)} disabled={acao.estado(`campanha-${c.id_campanha}`) === 'salvando'}
+                    className="min-h-11 text-sm font-extrabold text-accent disabled:cursor-wait disabled:opacity-60">Encerrar agora</button>
+                  <IndicadorAcao estado={acao.estado(`campanha-${c.id_campanha}`)} />
+                </span>
+              )}
             </div>
             <div className="flex shrink-0 gap-1">
-              <IconButton icon="edit" label="Editar" onClick={() => setEditing(c)} />
-              <IconButton icon="trash" label="Excluir" danger onClick={() => remove(c)} />
+              <IconButton icon="edit" label={`Editar a campanha ${c.titulo}`} title="Editar campanha" onClick={() => setEditing(c)} />
+              <IconButton icon="trash" label={`Excluir a campanha ${c.titulo}`} title="Excluir campanha" danger onClick={() => remove(c)} />
             </div>
           </article>
         ))}
@@ -144,7 +158,7 @@ function CampaignModal({ campanha, onClose, onSaved }: { campanha: Campanha | nu
         {errors.produtos && <small className="text-accent">{errors.produtos}</small>}
         <div className="mb-3 flex flex-wrap gap-2">
           {produtos.map((p) => (
-            <span key={p.id_produto} className="inline-flex items-center gap-2 rounded-full bg-brand/10 py-1 pl-1 pr-2 text-sm text-brand">
+            <span key={p.id_produto} className="inline-flex items-center gap-2 rounded-pill bg-brand/10 py-1 pl-1 pr-2 text-sm text-brand">
               <img src={imageUrl(p.imagem_url)} alt="" className="h-6 w-6 rounded-full bg-white object-contain foto-produto" />
               <span className="max-w-48 truncate">{p.nome}</span>
               <button type="button" onClick={() => toggle(p)} aria-label={`Remover ${p.nome}`}><Icon name="close" className="h-4 w-4" /></button>
@@ -152,7 +166,7 @@ function CampaignModal({ campanha, onClose, onSaved }: { campanha: Campanha | nu
           ))}
         </div>
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar produto para adicionar (nome ou SKU)"
-          className="w-full rounded-full border border-black/10 px-4 py-2.5 outline-none focus:border-brand" />
+          className="w-full rounded-control border border-black/10 px-4 py-2.5 outline-none focus:border-brand" />
         {resultados.loading && busca.length >= 2 && <Loading className="py-4" />}
         {resultados.data && busca.length >= 2 && (
           <ul className="mt-2 grid max-h-56 gap-1 overflow-y-auto">
@@ -160,7 +174,7 @@ function CampaignModal({ campanha, onClose, onSaved }: { campanha: Campanha | nu
               const on = produtos.some((x) => x.id_produto === p.id_produto);
               return (
                 <li key={p.id_produto}>
-                  <button type="button" onClick={() => toggle(p)} className={`flex w-full items-center gap-3 rounded-xl p-2 text-left text-sm ${on ? 'bg-brand/10' : 'hover:bg-surface'}`}>
+                  <button type="button" onClick={() => toggle(p)} className={`flex w-full items-center gap-3 rounded-box p-2 text-left text-sm ${on ? 'bg-brand/10' : 'hover:bg-surface'}`}>
                     <img src={imageUrl(p.imagem_url)} alt="" className="h-9 w-9 rounded-lg object-contain foto-produto" />
                     <span className="flex-1">{p.nome}<span className="block text-xs text-muted">{p.sku}</span></span>
                     <Icon name={on ? 'check' : 'plus'} className="h-5 w-5 text-brand" />

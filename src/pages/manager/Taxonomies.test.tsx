@@ -141,11 +141,14 @@ describe('Categorias e marcas: categorias recolhíveis', () => {
 });
 
 describe('Categorias e marcas: ações', () => {
-  it('ícones com aria-label e title com o nome do item; a lixeira é discreta (vermelha só no hover/foco)', async () => {
+  it('ícones com aria-label com o nome do item e dica visível; a lixeira é discreta (vermelha só no hover/foco)', async () => {
     render(<Taxonomies />);
     await screen.findByText('Marca Alfa');
     const lixeira = screen.getByRole('button', { name: 'Excluir Marca Alfa' });
-    expect(lixeira).toHaveAttribute('title', 'Excluir Marca Alfa');
+    await userEvent.hover(lixeira);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Excluir');
+    await userEvent.unhover(lixeira);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     expect(lixeira.className).not.toMatch(/(^|\s)text-accent/);
     expect(lixeira.className).toContain('hover:text-accent');
     expect(screen.getByRole('button', { name: 'Editar Marca Alfa' })).toBeInTheDocument();

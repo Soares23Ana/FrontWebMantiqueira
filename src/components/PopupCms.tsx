@@ -21,12 +21,12 @@ export default function PopupCms() {
   };
   const link = popup.destino.link;
   const externo = !!link && /^https?:\/\//.test(link);
-  const botao = 'mt-5 inline-block rounded-full bg-accent px-6 py-3 font-extrabold text-white hover:brightness-110';
+  const botao = 'mt-5 inline-block rounded-cta bg-accent px-6 py-3 font-extrabold text-white hover:brightness-110';
 
   return (
     <div role="dialog" aria-modal="true" aria-label={popup.titulo} onClick={fechar}
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-      <div onClick={(e) => e.stopPropagation()} className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-2xl">
+      <div onClick={(e) => e.stopPropagation()} className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-panel bg-white shadow-2xl">
         <button onClick={fechar} aria-label="Fechar" className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 shadow">
           <Icon name="close" className="h-4 w-4" />
         </button>

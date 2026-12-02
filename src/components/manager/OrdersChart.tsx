@@ -1,4 +1,5 @@
 import { formatDateOnly } from '../../utils/format';
+import { palavra, plural } from '../../utils/plural';
 
 interface Dia {
   data: string;
@@ -26,17 +27,17 @@ export default function OrdersChart({ dias }: { dias: Dia[] }) {
   return (
     <div>
       <div className="mb-5 flex flex-wrap gap-2 text-sm">
-        <span className="rounded-full bg-surface px-3 py-1"><b>{total}</b> pedido(s)</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#5b6cff]" /> <b>{total - cancelados}</b> feitos
+        <span className="rounded-pill bg-surface px-3 py-1"><b>{total.toLocaleString('pt-BR')}</b> {palavra(total, 'pedido', 'pedidos')}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface px-3 py-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#5b6cff]" /> <b>{total - cancelados}</b> {palavra(total - cancelados, 'feito', 'feitos')}
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-accent" /> <b>{cancelados}</b> cancelados
+        <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface px-3 py-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-accent" /> <b>{cancelados}</b> {palavra(cancelados, 'cancelado', 'cancelados')}
         </span>
-        {pico && <span className="rounded-full bg-surface px-3 py-1">Maior dia: <b>{formatDateOnly(pico.data)}</b> ({pico.total})</span>}
+        {pico && <span className="rounded-pill bg-surface px-3 py-1">Maior dia: <b>{formatDateOnly(pico.data)}</b> ({pico.total})</span>}
       </div>
 
-      <div className="flex gap-3" role="img" aria-label={`Pedidos por dia: ${total} no período, ${cancelados} cancelado(s)`}>
+      <div className="flex gap-3" role="img" aria-label={`Pedidos por dia: ${total} no período, ${plural(cancelados, 'cancelado', 'cancelados')}`}>
         <div className="relative h-52 w-7 shrink-0 text-right text-xs text-muted" aria-hidden="true">
           {marcas.map((m) => (
             <span key={m} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${(m / topo) * 100}%` }}>{m}</span>
@@ -61,7 +62,7 @@ export default function OrdersChart({ dias }: { dias: Dia[] }) {
                       </div>
                       <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-xs text-surface shadow-lg group-hover:block">
                         <b className="block">{formatDateOnly(d.data)}</b>
-                        {d.total} pedido(s){d.cancelados > 0 ? ` · ${d.cancelados} cancelado(s)` : ''}
+                        {plural(d.total, 'pedido', 'pedidos')}{d.cancelados > 0 ? ` · ${plural(d.cancelados, 'cancelado', 'cancelados')}` : ''}
                       </div>
                     </div>
                   )}
