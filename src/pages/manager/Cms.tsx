@@ -21,6 +21,7 @@ import type { Banner, BlocoCms, Destino, SituacaoBanner } from '../../types';
 import ToggleSalvando from '../../components/manager/ToggleSalvando';
 import { useAcao } from '../../hooks/useAcao';
 import CmsPaginaInicial from './CmsPaginaInicial';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
 
 type Aba = 'Página inicial' | 'Banners' | 'Pop-up' | 'Blocos de texto';
 
@@ -60,9 +61,9 @@ const SITUACAO: Record<SituacaoBanner, [string, string]> = {
 
 function Banners() {
   const toast = useToast();
+  const exc = useExclusao();
   const { data, loading, loaded, error, reload, setData } = useApi(() => api.get<{ banners: Banner[] }>('/cms/todos'), []);
   const [editing, setEditing] = useState<Banner | 'novo' | null>(null);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
   const banners = data?.banners ?? [];
 
   const move = async (index: number, dir: -1 | 1) => {
@@ -90,16 +91,13 @@ function Banners() {
     });
   };
 
-  const remove = async (b: Banner) => {
-    try {
-      await api.del(`/cms/${b.id_banner}`);
-      toast('Banner excluído.');
-      setConfirmId(null);
-      reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const remove = (b: Banner) => exc.pedir({
+    alvo: `Banner “${b.titulo}”`,
+    descricao: 'Ele sai do slider da página inicial.',
+    excluir: (corpo) => api.del(`/cms/${b.id_banner}`, corpo),
+    sucesso: 'Banner excluído.',
+    depois: reload,
+  });
 
   return (
     <div className="rounded-card border border-black/10 bg-white p-5">
@@ -117,6 +115,7 @@ function Banners() {
           Nenhum banner está no ar. A página inicial mostra a abertura padrão. Ative um banner e escolha para onde ele leva.
         </p>
       )}
+      {exc.janela}
       <ul className="grid gap-3">
         {banners.map((b, i) => (
           <li key={b.id_banner} className={`flex flex-wrap items-center gap-3 rounded-box border border-black/10 p-3 ${b.situacao === 'no_ar' ? '' : 'opacity-70'}`}>
@@ -137,14 +136,7 @@ function Banners() {
               </div>
               <div className="flex items-center border-l border-black/10 pl-2">
                 <IconButton icon="edit" label={`Editar ${b.titulo}`} title="Editar banner" onClick={() => setEditing(b)} />
-                {confirmId === b.id_banner ? (
-                  <span className="ml-1 flex items-center gap-1">
-                    <Button variant="accent" className="px-3 py-1 text-sm" onClick={() => remove(b)}>Excluir</Button>
-                    <Button variant="ghost" className="px-3 py-1 text-sm" onClick={() => setConfirmId(null)}>Não</Button>
-                  </span>
-                ) : (
-                  <IconButton icon="trash" label={`Excluir ${b.titulo}`} title="Excluir banner" danger="hover" onClick={() => setConfirmId(b.id_banner)} />
-                )}
+                {exc.pode && <IconButton icon="trash" label={`Excluir ${b.titulo}`} title="Excluir banner" danger="hover" onClick={() => remove(b)} />}
               </div>
             </div>
           </li>
@@ -337,7 +329,6 @@ function PopupTab() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
 
   // Valores salvos (ou o formulário vazio, se ainda não existe pop-up): base para "Salvar" e "Descartar".
   const salvo = {
@@ -418,16 +409,14 @@ function PopupTab() {
     }
   };
 
-  const remove = async () => {
-    try {
-      await api.del('/cms/blocos/popup');
-      toast('Pop-up excluído.');
-      setConfirmando(false);
-      reload();
-    } catch (err) {
-      toast(errorMessage(err), 'error');
-    }
-  };
+  const exc = useExclusao();
+  const remove = () => exc.pedir({
+    alvo: 'Pop-up da página inicial',
+    descricao: 'O pop-up e a imagem dele são apagados.',
+    excluir: (corpo) => api.del('/cms/blocos/popup', corpo),
+    sucesso: 'Pop-up excluído.',
+    depois: reload,
+  });
 
   const situ = data ? situacaoPopup(data) : null;
 
@@ -449,15 +438,8 @@ function PopupTab() {
         {loaded && (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2"><Toggle checked={data ? data.ativo : ativo} label="Pop-up ligado" onChange={toggle} /> Ligado</label>
-            {data && (confirmando ? (
-              <span role="group" aria-label="Confirmar exclusão do pop-up" className="flex flex-wrap items-center gap-2">
-                <span>Excluir o pop-up e a imagem dele?</span>
-                <Button variant="accent" className="px-3 py-1 text-sm" onClick={remove}>Sim, excluir</Button>
-                <Button variant="ghost" className="px-3 py-1 text-sm" onClick={() => setConfirmando(false)}>Não</Button>
-              </span>
-            ) : (
-              <IconButton icon="trash" label="Excluir pop-up" danger="hover" onClick={() => setConfirmando(true)} />
-            ))}
+            {data && exc.pode && <IconButton icon="trash" label="Excluir pop-up" danger="hover" onClick={remove} />}
+            {exc.janela}
           </div>
         )}
       </div>
@@ -504,16 +486,13 @@ function Blocks() {
   }, []);
   const [editing, setEditing] = useState<BlocoCms | 'novo' | null>(null);
 
-  const remove = async (b: BlocoCms) => {
-    if (!confirm(`Excluir o bloco “${b.titulo}”?`)) return;
-    try {
-      await api.del(`/cms/blocos/${b.chave}`);
-      toast('Bloco excluído.');
-      reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const exc = useExclusao();
+  const remove = (b: BlocoCms) => exc.pedir({
+    alvo: `Bloco “${b.titulo}”`,
+    excluir: (corpo) => api.del(`/cms/blocos/${b.chave}`, corpo),
+    sucesso: 'Bloco excluído.',
+    depois: reload,
+  });
 
   const toggle = async (b: BlocoCms, ativo: boolean) => {
     setData((prev) => prev && { blocos: prev.blocos.map((x) => (x.chave === b.chave ? { ...x, ativo } : x)) });
@@ -539,6 +518,7 @@ function Blocks() {
       {loading && !loaded && <Loading className="py-6" />}
       {error && <ErrorState error={error} onRetry={reload} className="py-6" />}
       {data?.blocos.length === 0 && <p className="py-6 text-center text-muted">Nenhum bloco cadastrado.</p>}
+      {exc.janela}
       <ul className="grid gap-3">
         {data?.blocos.map((b) => (
           <li key={b.chave} className={`rounded-box border border-black/10 p-4 ${b.ativo ? '' : 'opacity-60'}`}>
@@ -546,7 +526,7 @@ function Blocks() {
               <p className="flex-1 font-extrabold">{b.titulo} <span className="ml-1 rounded-pill bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">{b.chave}</span></p>
               <Toggle checked={b.ativo} label={`Ativar bloco ${b.titulo}`} onChange={(v) => toggle(b, v)} />
               <IconButton icon="edit" label={`Editar o bloco ${b.chave}`} title="Editar bloco" onClick={() => setEditing(b)} />
-              <IconButton icon="trash" label={`Excluir o bloco ${b.chave}`} title="Excluir bloco" danger onClick={() => remove(b)} />
+              {exc.pode && <IconButton icon="trash" label={`Excluir o bloco ${b.chave}`} title="Excluir bloco" danger onClick={() => remove(b)} />}
             </div>
             <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm text-muted">{b.conteudo}</p>
             <p className="mt-1 text-xs text-muted">Atualizado em {formatDateTime(b.atualizado_em)}</p>

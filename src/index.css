@@ -145,6 +145,13 @@ html .campo[aria-invalid="true"] { border-color: var(--color-accent); }
     radial-gradient(55% 65% at 76% 48%, rgb(180 190 210 / 0.20), transparent 70%),
     linear-gradient(135deg, #0f1217 0%, #262b36 52%, #3b4252 100%);
 }
+/* Cor livre (#rrggbb): chapada no claro; no noturno, gradiente do próprio código (um tom mais escuro e outro mais claro). */
+.painel-livre { background-color: var(--painel-cor); }
+.dark .painel-livre {
+  background:
+    radial-gradient(55% 65% at 76% 48%, var(--painel-brilho), transparent 70%),
+    linear-gradient(135deg, var(--painel-escuro) 0%, var(--painel-cor) 52%, var(--painel-claro) 100%);
+}
 
 /* ---------- Telas de impressão do gestor (pedido e lista de separação) ----------
    Folha branca com texto preto também no modo noturno, e só o conteúdo no papel (sem botões). */

@@ -26,8 +26,8 @@ export default function BrandPanels() {
   return (
     <section className={`relative z-10 bg-brand-dark ${pronto ? '' : 'invisible'}`}>
       {paineis.map((p, i) => (
-        <article key={p.slug} style={{ zIndex: i + 1 }}
-          className={`relative grid items-center rounded-t-section px-5 py-16 text-white md:sticky md:top-0 md:min-h-[100svh] md:py-24 ${p.classe}`}>
+        <article key={p.slug} style={{ ...p.estilo, zIndex: i + 1 }}
+          className={`relative grid items-center rounded-t-section px-5 py-16 md:sticky md:top-0 md:min-h-[100svh] md:py-24 ${p.classe}`}>
           <div className="mx-auto grid w-full max-w-6xl items-center gap-10 md:grid-cols-[1.2fr_1fr]">
             <Reveal>
               <div className="@container min-w-0">
@@ -38,7 +38,7 @@ export default function BrandPanels() {
               </div>
               {p.texto && <p className="mb-8 mt-5 max-w-sm whitespace-pre-line text-lg opacity-90">{p.texto}</p>}
               <Link to={`/marca/${p.slug}`}
-                className={`${p.texto ? '' : 'mt-8 '}inline-block rounded-cta bg-white px-7 py-3 font-extrabold text-[#2b3990] transition hover:-translate-y-0.5 dark:text-white`}>
+                className={`${p.texto ? '' : 'mt-8 '}inline-block rounded-cta px-7 py-3 font-extrabold transition hover:-translate-y-0.5 ${p.textoEscuro ? 'bg-[#141a3f] text-white' : 'bg-white text-[#2b3990] dark:text-white'}`}>
                 Ver produtos
               </Link>
             </Reveal>

@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
-import type { AvisoGestor, AvisosGestor, TipoAviso } from '../../types';
+import type { AvisoGestor, TipoAviso } from '../../types';
 import Icon from '../Icon';
 import type { IconName } from '../Icon';
 import { ErrorState, Loading } from '../State';
 import Badge from './Badge';
-import { avisosAtivos, fraseAviso, lerAvisosVistos, marcarAvisosVistos, rotaAviso, temAvisoNovo } from '../../utils/avisos';
+import { avisoConhecido, avisosAtivos, fraseAviso, lerAvisos, lerAvisosVistos, marcarAvisosVistos, rotaAviso, temAvisoNovo } from '../../utils/avisos';
 import { plural } from '../../utils/plural';
 
 export const ICONE_AVISO: Record<TipoAviso, IconName> = {
@@ -19,6 +19,8 @@ export const ICONE_AVISO: Record<TipoAviso, IconName> = {
   produto_sem_categoria: 'tag',
   mapa_pendente: 'sliders',
   importacao_aguardando: 'upload',
+  contas_exemplo: 'users',
+  contatos_exemplo: 'whatsapp',
 };
 
 // Cor do ícone: vermelho para o que pede ação logo; âmbar para cadastro incompleto; azul da marca para tarefas da importação.
@@ -27,6 +29,8 @@ const COR_AVISO: Partial<Record<TipoAviso, string>> = {
   produto_sem_categoria: 'bg-amber-100 text-amber-800',
   mapa_pendente: 'bg-brand/10 text-brand',
   importacao_aguardando: 'bg-brand/10 text-brand',
+  contas_exemplo: 'bg-amber-100 text-amber-800',
+  contatos_exemplo: 'bg-amber-100 text-amber-800',
 };
 
 // Lista de avisos (usada no painel do sino e no card "Avisos" do Painel). Cada linha traz o número e o motivo
@@ -36,16 +40,16 @@ export function ListaAvisos({ avisos, onEscolher }: { avisos: AvisoGestor[]; onE
   if (ativos.length === 0) return <p className="py-4 text-center text-sm text-muted">Nenhum aviso agora. Tudo em dia.</p>;
   return (
     <ul className="grid gap-1">
-      {ativos.map((a) => (
-        <li key={a.tipo}>
+      {ativos.map((a, i) => (
+        <li key={`${a.tipo}-${i}`}>
           <Link to={rotaAviso(a)} onClick={onEscolher}
             className="flex min-h-11 items-start gap-3 rounded-box p-2 text-left transition hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
-            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-box ${COR_AVISO[a.tipo] ?? 'bg-accent/10 text-accent'}`}>
-              <Icon name={ICONE_AVISO[a.tipo] ?? 'alert'} className="h-5 w-5" />
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-box ${avisoConhecido(a.tipo) ? COR_AVISO[a.tipo] ?? 'bg-accent/10 text-accent' : 'bg-surface text-muted'}`}>
+              <Icon name={avisoConhecido(a.tipo) ? ICONE_AVISO[a.tipo] : 'alert'} className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
               <b className="block text-ink">{fraseAviso(a)}</b>
-              <span className="block text-sm text-muted">{a.detalhe.replace(/\bdo ERP\b/g, 'do sistema da empresa')}</span>
+              {a.detalhe && <span className="block text-sm text-muted">{a.detalhe.replace(/\bdo ERP\b/g, 'do sistema da empresa')}</span>}
             </span>
             <Icon name="right" className="mt-2 h-4 w-4 shrink-0 text-muted" />
           </Link>
@@ -65,7 +69,7 @@ export default function AvisosBell({ total, idUsuario }: { total: number | undef
   const [vistos, setVistos] = useState(() => lerAvisosVistos(idUsuario));
   useEffect(() => setVistos(lerAvisosVistos(idUsuario)), [idUsuario]);
   // A lista é buscada ao abrir; com "vistos" guardado, também quando o número muda (para saber se há aviso novo).
-  const avisos = useApi(() => api.get<AvisosGestor>('/painel/avisos'), [aberto, total, !!vistos], aberto || (!!vistos && !!total));
+  const avisos = useApi(() => api.get<unknown>('/painel/avisos').then(lerAvisos), [aberto, total, !!vistos], aberto || (!!vistos && !!total));
 
   // Fecha ao trocar de página, ao clicar fora e com ESC.
   useEffect(() => setAberto(false), [pathname, search]);

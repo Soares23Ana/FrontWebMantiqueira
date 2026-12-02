@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError, errorMessage, fetchAllPages, fotoProduto, temFoto } from '../../api/client';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
+import { ROTA_EXCLUIR_PRODUTO, ROTA_FOTO_PRODUTO } from '../../utils/exclusao';
 import type { Query } from '../../api/client';
 import Availability from '../../components/Availability';
 import Button from '../../components/Button';
@@ -505,8 +507,29 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
     }
   };
 
+  // Exclusões com a senha: a foto (volta a imagem padrão) e o produto inteiro, este só quando o back permitir.
+  // "Desativar" continua sendo a chave "Ativo" e não pede senha.
+  const exc = useExclusao();
+  const removerFoto = () => product && exc.pedir({
+    alvo: `Foto de “${product.nome}”`,
+    descricao: 'O produto passa a mostrar a imagem padrão.',
+    acao: 'Remover foto',
+    excluir: (corpo) => api.del(ROTA_FOTO_PRODUTO(product.id_produto), corpo),
+    sucesso: 'Foto removida.',
+    depois: onSaved,
+  });
+  const excluirProduto = () => product && exc.pedir({
+    alvo: `Produto “${product.nome}” (${product.sku})`,
+    descricao: 'Só para produto que nunca entrou num pedido. Sai do catálogo de vez (com estoque, favoritos e foto) e não dá para desfazer. Para só tirar da vitrine, desligue "Ativo".',
+    acao: 'Excluir definitivamente',
+    excluir: (corpo) => api.del(ROTA_EXCLUIR_PRODUTO(product.id_produto), corpo),
+    sucesso: 'Produto excluído.',
+    depois: onSaved,
+  });
+
   return (
     <Modal title={product ? 'Editar produto' : 'Novo produto'} onClose={onClose} wide>
+      {exc.janela}
       <form onSubmit={submit} noValidate>
         <FormError message={formError} />
         <div className="grid gap-x-4 sm:grid-cols-[160px_minmax(0,1fr)]">
@@ -517,6 +540,10 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={onFile} />
             </label>
             {errors.imagem && <small className="block text-accent">{errors.imagem}</small>}
+            {product && temFoto(product) && !file && !link.trim() && exc.pode && (
+              <button type="button" onClick={removerFoto} aria-label={`Remover a foto de ${product.nome}`}
+                className="mt-1 inline-flex min-h-11 w-full items-center justify-center text-sm font-extrabold text-accent hover:underline md:min-h-8">Remover foto</button>
+            )}
           </div>
           <div>
             {/* Largura total da coluna dos campos: o link da imagem costuma ser comprido. */}
@@ -567,7 +594,13 @@ function ProductFormModal({ product, categorias, marcas, onClose, onSaved }: {
           <Toggle checked={form.ativo} label="Produto ativo" onChange={(v) => setForm({ ...form, ativo: v })} /> Ativo (aparece na vitrine)
         </label>
         {product && <p className="mt-3 text-sm text-muted">O estoque é alterado pelo botão de estoque, sempre com observação.</p>}
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+          {product && product.pode_excluir_definitivo !== false && exc.pode && (
+            <button type="button" onClick={excluirProduto}
+              className="mr-auto inline-flex min-h-11 items-center gap-1 rounded-cta px-3 text-sm font-extrabold text-accent hover:bg-accent/10">
+              <Icon name="trash" className="h-4 w-4" />Excluir definitivamente
+            </button>
+          )}
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary" disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</Button>
         </div>

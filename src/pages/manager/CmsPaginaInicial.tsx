@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, imageUrl } from '../../api/client';
 import Button from '../../components/Button';
@@ -18,10 +18,11 @@ import {
 import type { ChaveHome, ConteudoAbertura, ConteudoBeneficios, ConteudoFaixa } from '../../data/paginaInicial';
 import type { Marca, TipoDestino } from '../../types';
 import { brands } from '../../data/brands';
-import { classeCor, PALETA, padraoPainel } from '../../data/paletaMarcas';
-import type { CorPainel, ItemMarcaHome } from '../../data/paletaMarcas';
+import { corParaEnviar, ehCorPaleta, estiloPainel, hexDaCor, lerCor, normalizarHex, PALETA, padraoPainel, textoParaCor } from '../../data/paletaMarcas';
+import type { CorValor, ItemMarcaHome } from '../../data/paletaMarcas';
 import IconButton from '../../components/manager/IconButton';
 import Toggle from '../../components/manager/Toggle';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
 
 interface BlocoApi {
   chave: string;
@@ -144,9 +145,9 @@ function Fotos({ rotulo, fotos, padrao, onChange }: { rotulo: string; fotos: (st
 const fotosIniciais = (imagens: string[] | undefined): (string | null)[] => [0, 1, 2].map((i) => imagens?.[i] ?? null);
 
 /** Moldura de uma seção: formulário à esquerda e prévia ao lado (embaixo no celular). */
-function Secao({ titulo, existe, onSalvar, onRestaurar, previa, erro, acaoEstado, children }: {
-  titulo: string; existe: boolean; onSalvar: (e: FormEvent) => void; onRestaurar: () => void;
-  previa: ReactNode; erro: string; acaoEstado: EstadoAcao | undefined; children: ReactNode;
+function Secao({ titulo, existe, onSalvar, onRestaurar, previa, erro, acaoEstado, janela, children }: {
+  titulo: string; existe: boolean; onSalvar: (e: FormEvent) => void; onRestaurar?: () => void;
+  previa: ReactNode; erro: string; acaoEstado: EstadoAcao | undefined; janela?: ReactNode; children: ReactNode;
 }) {
   const id = useId();
   return (
@@ -164,9 +165,10 @@ function Secao({ titulo, existe, onSalvar, onRestaurar, previa, erro, acaoEstado
               {acaoEstado === 'salvando' ? 'Salvando...' : acaoEstado === 'ok' ? 'Salvo' : 'Salvar'}
             </Button>
             <IndicadorAcao estado={acaoEstado} />
-            <Button type="button" variant="ghost" onClick={onRestaurar} className="min-h-11 px-4 py-2 text-sm">Restaurar padrão</Button>
+            {onRestaurar && <Button type="button" variant="ghost" onClick={onRestaurar} className="min-h-11 px-4 py-2 text-sm">Restaurar padrão</Button>}
           </div>
         </form>
+        {janela}
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">Prévia</p>
           {previa}
@@ -181,28 +183,50 @@ function useSecao(chave: ChaveHome, onMudou: () => void) {
   const acao = useAcao();
   const toast = useToast();
   const [erro, setErro] = useState('');
-  const salvar = (conteudo: Record<string, unknown>) => {
+  /** onErroCampo: a seção mostra os erros por campo (400 ou 422 com detalhes) e devolve true se tratou algum. */
+  const salvar = (conteudo: Record<string, unknown>, onErroCampo?: (erros: Record<string, string>) => boolean) => {
     setErro('');
     if (!confirm('Publicar esta seção na página inicial da loja agora?')) return;
+    let falha: unknown = null;
     void acao.executar(chave, {
-      chamada: () => api.put(`/cms/blocos/${chave}`, { conteudo, ativo: true }),
+      chamada: () => api.put(`/cms/blocos/${chave}`, { conteudo, ativo: true }).catch((e: unknown) => { falha = e; throw e; }),
       sucesso: 'Página inicial atualizada',
       depois: onMudou,
-    }).then((ok) => { if (!ok) setErro('Não foi possível salvar. Confira os campos e tente de novo.'); });
+    }).then((ok) => {
+      if (ok) return;
+      // Validação: 400 (cor inválida) e 422 (os outros campos) trazem a mensagem do back.
+      if (falha instanceof ApiError && (falha.status === 400 || falha.status === 422)) {
+        if (onErroCampo?.(falha.fieldErrors)) return;
+        setErro(falha.message);
+        return;
+      }
+      setErro('Não foi possível salvar. Confira os campos e tente de novo.');
+    });
   };
-  const restaurar = async (existe: boolean, limpar: () => void) => {
-    if (!confirm('Voltar esta seção para o texto e as fotos padrão?')) return;
-    try {
-      if (existe) await api.del(`/cms/blocos/${chave}`);
+  // Seção personalizada: apagar o bloco é uma exclusão (pede a senha). Nunca salva: só limpa os campos.
+  const exc = useExclusao();
+  const restaurar = (existe: boolean, limpar: () => void) => {
+    const pronto = () => {
       limpar();
       setErro('');
       toast('Seção de volta ao padrão.');
       onMudou();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
+    };
+    if (!existe) {
+      if (confirm('Voltar esta seção para o texto e as fotos padrão?')) pronto();
+      return;
     }
+    exc.pedir({
+      alvo: 'Seção personalizada da página inicial',
+      descricao: 'Volta para o texto e as fotos padrão.',
+      acao: 'Restaurar padrão',
+      excluir: (corpo) => api.del(`/cms/blocos/${chave}`, corpo),
+      depois: pronto,
+    });
   };
-  return { salvar, restaurar, erro, setErro, estado: acao.estado(chave) };
+  /** Sem a permissão de excluir, "Restaurar padrão" some das seções personalizadas. */
+  const podeRestaurar = (existe: boolean) => !existe || exc.pode;
+  return { salvar, restaurar, podeRestaurar, janela: exc.janela, erro, setErro, estado: acao.estado(chave) };
 }
 
 // ---------- Abertura ----------
@@ -214,7 +238,7 @@ function SecaoAbertura({ inicial, existe, onMudou }: { inicial: Partial<Conteudo
   const d = inicial?.botao_destino;
   const [destino, setDestino] = useState<DestinoValue>(d ? destinoDeApi(d.tipo as TipoDestino, d.id, d.link) : DESTINO_VAZIO);
   const [fotos, setFotos] = useState(fotosIniciais(inicial?.imagens));
-  const { salvar, restaurar, erro, setErro, estado } = useSecao(CHAVES_HOME.abertura, onMudou);
+  const { salvar, restaurar, podeRestaurar, janela, erro, setErro, estado } = useSecao(CHAVES_HOME.abertura, onMudou);
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
@@ -236,7 +260,7 @@ function SecaoAbertura({ inicial, existe, onMudou }: { inicial: Partial<Conteudo
   const previa = aberturaFinal({ titulo, subtitulo, imagens: fotos.map((f) => f ?? '') });
   const textoBotao = destino.tipo !== 'nenhum' ? botao.trim() || PADRAO_ABERTURA.botao_texto : PADRAO_ABERTURA.botao_texto;
   return (
-    <Secao titulo="Abertura (topo da página)" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={() => restaurar(existe, limpar)} erro={erro}
+    <Secao titulo="Abertura (topo da página)" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={podeRestaurar(existe) ? () => restaurar(existe, limpar) : undefined} janela={janela} erro={erro}
       previa={(
         <div aria-label="Prévia da abertura" className="relative min-h-64 overflow-hidden rounded-card bg-gradient-to-br from-brand to-brand-dark p-5 text-white">
           <div className="absolute -right-16 -top-16 h-40 w-40 rounded-full bg-accent/30 blur-2xl" />
@@ -267,7 +291,7 @@ function SecaoAbertura({ inicial, existe, onMudou }: { inicial: Partial<Conteudo
 function SecaoFaixa({ inicial, existe, onMudou }: { inicial: Partial<ConteudoFaixa> | null; existe: boolean; onMudou: () => void }) {
   const [titulo, setTitulo] = useState(inicial?.titulo ?? '');
   const [fotos, setFotos] = useState(fotosIniciais(inicial?.imagens));
-  const { salvar, restaurar, erro, estado } = useSecao(CHAVES_HOME.faixa, onMudou);
+  const { salvar, restaurar, podeRestaurar, janela, erro, estado } = useSecao(CHAVES_HOME.faixa, onMudou);
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     salvar({ titulo: titulo.trim() || PADRAO_FAIXA.titulo, imagens: fotos.filter(Boolean) });
@@ -275,7 +299,7 @@ function SecaoFaixa({ inicial, existe, onMudou }: { inicial: Partial<ConteudoFai
   const limpar = () => { setTitulo(''); setFotos([null, null, null]); };
   const previa = faixaFinal({ titulo, imagens: fotos.map((f) => f ?? '') });
   return (
-    <Secao titulo="Faixa “Tudo para a sua casa e a sua saúde”" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={() => restaurar(existe, limpar)} erro={erro}
+    <Secao titulo="Faixa “Tudo para a sua casa e a sua saúde”" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={podeRestaurar(existe) ? () => restaurar(existe, limpar) : undefined} janela={janela} erro={erro}
       previa={(
         <div aria-label="Prévia da faixa" className="rounded-card bg-brand-dark p-5 text-center text-white">
           <p className="break-words text-xl font-extrabold leading-tight">{previa.titulo}</p>
@@ -294,7 +318,7 @@ function SecaoFaixa({ inicial, existe, onMudou }: { inicial: Partial<ConteudoFai
 
 function SecaoBeneficios({ inicial, existe, onMudou }: { inicial: Partial<ConteudoBeneficios> | null; existe: boolean; onMudou: () => void }) {
   const [itens, setItens] = useState(PADRAO_BENEFICIOS.map((_, i) => ({ titulo: inicial?.itens?.[i]?.titulo ?? '', texto: inicial?.itens?.[i]?.texto ?? '' })));
-  const { salvar, restaurar, erro, estado } = useSecao(CHAVES_HOME.beneficios, onMudou);
+  const { salvar, restaurar, podeRestaurar, janela, erro, estado } = useSecao(CHAVES_HOME.beneficios, onMudou);
   const mudar = (i: number, campo: 'titulo' | 'texto', v: string) => setItens((l) => l.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
   const enviar = (e: FormEvent) => {
     e.preventDefault();
@@ -303,7 +327,7 @@ function SecaoBeneficios({ inicial, existe, onMudou }: { inicial: Partial<Conteu
   const limpar = () => setItens(PADRAO_BENEFICIOS.map(() => ({ titulo: '', texto: '' })));
   const previa = beneficiosFinal({ itens });
   return (
-    <Secao titulo="Benefícios" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={() => restaurar(existe, limpar)} erro={erro}
+    <Secao titulo="Benefícios" acaoEstado={estado} existe={existe} onSalvar={enviar} onRestaurar={podeRestaurar(existe) ? () => restaurar(existe, limpar) : undefined} janela={janela} erro={erro}
       previa={(
         <div aria-label="Prévia dos benefícios" className="grid gap-4 rounded-card bg-surface p-5">
           {previa.map((b, i) => (
@@ -334,7 +358,8 @@ interface PainelEditavel {
   nome: string;
   /** Vazio = texto padrão (src/data/brands.ts). */
   texto: string;
-  cor: CorPainel;
+  /** Uma das 6 sugestões (id) ou cor livre "#rrggbb". */
+  cor: CorValor;
   /** null = foto padrão. */
   imagem: string | null;
   ativo: boolean;
@@ -344,21 +369,75 @@ const painelPadrao = (slug: string, nome: string): PainelEditavel => ({ marca_sl
 const paineisIniciais = (itens: ItemMarcaHome[] | undefined): PainelEditavel[] => (itens && itens.length > 0
   ? itens.map((i) => ({
     marca_slug: i.marca_slug, nome: i.marca?.nome ?? brands.find((b) => b.id === i.marca_slug)?.name ?? i.marca_slug,
-    texto: i.texto ?? '', cor: i.cor, imagem: i.imagem, ativo: i.ativo !== false,
+    texto: i.texto ?? '', cor: lerCor(i.cor), imagem: i.imagem, ativo: i.ativo !== false,
   }))
   : brands.map((b) => painelPadrao(b.id, b.name)));
 
-/** Paleta fechada: um grupo de opção única com as amostras de cor. */
-function EscolherCor({ valor, onChange, nome }: { valor: CorPainel; onChange: (c: CorPainel) => void; nome: string }) {
+/** As 6 cores sugeridas e "Outra cor" (seletor nativo + campo #RRGGBB que valida na hora). */
+export function EscolherCor({ valor, onChange, nome, erroServidor }: { valor: CorValor; onChange: (c: CorValor) => void; nome: string; erroServidor?: string }) {
+  const livre = !ehCorPaleta(valor);
+  const [aberta, setAberta] = useState(livre);
+  const [codigo, setCodigo] = useState(livre ? valor.toUpperCase() : '');
+  const [erroCodigo, setErroCodigo] = useState('');
+  const seletor = useRef<HTMLInputElement>(null);
+  const idCodigo = useId();
+  // Cor livre igual a uma das 6 vira o id antigo (é o que vai para o back).
+  const usarHex = (hex: `#${string}`) => {
+    setCodigo(hex.toUpperCase());
+    setErroCodigo('');
+    const c = corParaEnviar(hex);
+    onChange(c);
+  };
+  const digitar = (texto: string) => {
+    setCodigo(texto);
+    const hex = normalizarHex(texto);
+    if (hex) usarHex(hex);
+    else setErroCodigo(texto.trim() ? 'Use o formato #RRGGBB, por exemplo #1F5C3A.' : 'Digite o código da cor.');
+  };
+  const abrirOutra = () => {
+    setAberta(true);
+    if (!codigo) setCodigo(hexDaCor(valor).toUpperCase());
+    // Abre o seletor nativo do navegador (onde houver).
+    setTimeout(() => { try { seletor.current?.showPicker?.(); } catch { seletor.current?.click(); } }, 0);
+  };
+  const texto = textoParaCor(valor);
   return (
-    <div role="radiogroup" aria-label={`Cor do painel de ${nome}`} className="mt-3 flex flex-wrap gap-2">
-      {PALETA.map((c) => (
-        <button key={c.id} type="button" role="radio" aria-checked={valor === c.id} aria-label={c.nome} title={c.nome} onClick={() => onChange(c.id)}
-          className={`grid h-11 w-11 place-items-center rounded-full ring-offset-2 transition focus-visible:outline-2 focus-visible:outline-brand ${valor === c.id ? 'ring-2 ring-ink' : 'ring-1 ring-black/10'}`}
-          style={{ background: c.amostra }}>
-          {valor === c.id && <Icon name="check" className="h-5 w-5 text-white" />}
+    <div className="mt-3">
+      <div role="radiogroup" aria-label={`Cor do painel de ${nome}`} className="flex flex-wrap gap-2">
+        {PALETA.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={valor === c.id} aria-label={c.nome} title={c.nome}
+            onClick={() => { onChange(c.id); setAberta(false); setErroCodigo(''); }}
+            className={`grid h-11 w-11 place-items-center rounded-full ring-offset-2 transition focus-visible:outline-2 focus-visible:outline-brand ${valor === c.id ? 'ring-2 ring-ink' : 'ring-1 ring-black/10'}`}
+            style={{ background: c.amostra }}>
+            {valor === c.id && <Icon name="check" className="h-5 w-5 text-white" />}
+          </button>
+        ))}
+        <button type="button" role="radio" aria-checked={livre} aria-label="Outra cor" title="Outra cor" onClick={abrirOutra}
+          className={`grid h-11 w-11 place-items-center rounded-full ring-offset-2 transition focus-visible:outline-2 focus-visible:outline-brand ${livre ? 'ring-2 ring-ink' : 'ring-1 ring-black/10'}`}
+          style={{ background: livre ? hexDaCor(valor) : 'conic-gradient(#e30613, #f5b800, #1f8a4c, #2b3990, #8a3ffc, #e30613)' }}>
+          {livre ? <span style={{ color: texto.cor }}><Icon name="check" className="h-5 w-5" /></span> : <Icon name="plus" className="h-5 w-5 rounded-full bg-white/90 p-0.5 text-ink" />}
         </button>
-      ))}
+      </div>
+      {aberta && (
+        <div className="mt-2 flex flex-wrap items-start gap-2">
+          <input ref={seletor} type="color" value={hexDaCor(normalizarHex(codigo) ?? valor)} aria-label={`Escolher outra cor para ${nome}`}
+            onChange={(e) => { const h = normalizarHex(e.target.value); if (h) usarHex(h); }}
+            className="h-11 w-14 cursor-pointer rounded-control border border-black/10 bg-white p-1" />
+          <div className="min-w-0 flex-1">
+            <label htmlFor={idCodigo} className="sr-only">Código da cor de {nome} (#RRGGBB)</label>
+            <input id={idCodigo} value={codigo} onChange={(e) => digitar(e.target.value)} placeholder="#RRGGBB" maxLength={7} spellCheck={false}
+              autoComplete="off" aria-invalid={!!erroCodigo} aria-describedby={erroCodigo ? `${idCodigo}-erro` : undefined}
+              className={`${inputClass} h-11 w-36 py-2 font-mono uppercase`} />
+            {erroCodigo && <small id={`${idCodigo}-erro`} role="alert" className="mt-1 block text-accent">{erroCodigo}</small>}
+          </div>
+        </div>
+      )}
+      {erroServidor && <small role="alert" className="mt-1 block text-accent">{erroServidor}</small>}
+      {livre && texto.ilegivel && (
+        <p role="status" className="mt-2 rounded-box bg-amber-100 px-3 py-2 text-sm text-amber-800">
+          Com esta cor o texto do painel fica difícil de ler. Prefira uma cor mais clara ou mais escura.
+        </p>
+      )}
     </div>
   );
 }
@@ -435,8 +514,10 @@ function FotoPainel({ painel, onChange }: { painel: PainelEditavel; onChange: (u
 /** Prévia pequena de um painel, com a cor, o nome, o texto e a foto escolhidos. */
 export function PreviaPainel({ p }: { p: PainelEditavel }) {
   const padrao = padraoPainel(p.marca_slug);
+  const visual = estiloPainel(p.cor);
   return (
-    <div aria-label={`Prévia do painel ${p.nome}`} className={`flex items-center gap-3 rounded-card p-4 text-white ${classeCor(p.cor)} ${p.ativo ? '' : 'opacity-40'}`}>
+    <div aria-label={`Prévia do painel ${p.nome}`} data-texto={visual.textoEscuro ? 'escuro' : 'claro'} style={visual.estilo}
+      className={`flex items-center gap-3 rounded-card p-4 ${visual.classe} ${p.ativo ? '' : 'opacity-40'}`}>
       <div className="min-w-0 flex-1">
         <p className="truncate text-xl font-extrabold leading-tight">{p.nome}</p>
         <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs opacity-90">{p.texto.trim() || padrao.texto}</p>
@@ -450,8 +531,10 @@ function SecaoMarcas({ inicial, existe, onMudou }: { inicial: { itens?: ItemMarc
   const [paineis, setPaineis] = useState<PainelEditavel[]>(() => paineisIniciais(inicial?.itens));
   const [aberto, setAberto] = useState<string | null>(null);
   const [nova, setNova] = useState('');
+  // Erro de cor devolvido pelo back (400), por marca: aparece no seletor de cor daquele painel.
+  const [errosCor, setErrosCor] = useState<Record<string, string>>({});
   const marcas = useApi(() => api.get<{ marcas: Marca[] }>('/marcas'), []);
-  const { salvar, restaurar, erro, setErro, estado } = useSecao(CHAVES_HOME.marcas, onMudou);
+  const { salvar, restaurar, podeRestaurar, janela, erro, setErro, estado } = useSecao(CHAVES_HOME.marcas, onMudou);
 
   const mudar = (slug: string, campos: Partial<PainelEditavel>) => setPaineis((l) => l.map((p) => (p.marca_slug === slug ? { ...p, ...campos } : p)));
   const mover = (i: number, d: -1 | 1) => setPaineis((l) => {
@@ -478,12 +561,26 @@ function SecaoMarcas({ inicial, existe, onMudou }: { inicial: { itens?: ItemMarc
     const fora = paineis.filter((p) => !validos.includes(p)).map((p) => p.nome);
     if (validos.length === 0) { setErro('Inclua pelo menos uma marca cadastrada.'); return; }
     if (fora.length > 0) setErro(`Fora da lista por não estarem cadastradas (ou ativas) no sistema: ${fora.join(', ')}.`);
-    salvar({ itens: validos.map((p) => ({ marca_slug: p.marca_slug, texto: p.texto.trim() || null, cor: p.cor, imagem: p.imagem, ativo: p.ativo })) });
+    setErrosCor({});
+    salvar({ itens: validos.map((p) => ({ marca_slug: p.marca_slug, texto: p.texto.trim() || null, cor: corParaEnviar(p.cor), imagem: p.imagem, ativo: p.ativo })) }, (erros) => {
+      const porMarca: Record<string, string> = {};
+      for (const [campo, msg] of Object.entries(erros)) {
+        const m = /^conteudo\.itens\[(\d+)\]\.cor$/.exec(campo);
+        const p = m ? validos[Number(m[1])] : undefined;
+        if (p) porMarca[p.marca_slug] = msg;
+      }
+      const slugs = Object.keys(porMarca);
+      if (slugs.length === 0) return false;
+      setErrosCor(porMarca);
+      setAberto(slugs[0]);
+      setErro('Confira a cor destacada.');
+      return true;
+    });
   };
   const limpar = () => { setPaineis(paineisIniciais(undefined)); setAberto(null); };
 
   return (
-    <Secao titulo="Painéis de marca" existe={existe} acaoEstado={estado} onSalvar={enviar} onRestaurar={() => restaurar(existe, limpar)} erro={erro}
+    <Secao titulo="Painéis de marca" existe={existe} acaoEstado={estado} onSalvar={enviar} onRestaurar={podeRestaurar(existe) ? () => restaurar(existe, limpar) : undefined} janela={janela} erro={erro}
       previa={<div className="grid gap-2">{paineis.map((p) => <PreviaPainel key={p.marca_slug} p={p} />)}</div>}>
       <p className="text-sm text-muted">A ordem abaixo é a ordem na página. Desligue para esconder sem perder o que foi escrito.</p>
       <ol aria-label="Painéis de marca" className="mt-3 grid gap-2">
@@ -492,8 +589,9 @@ function SecaoMarcas({ inicial, existe, onMudou }: { inicial: { itens?: ItemMarc
           return (
             <li key={p.marca_slug} className={`rounded-box border border-black/10 ${p.ativo ? '' : 'bg-surface'}`}>
               <div className="flex flex-wrap items-center gap-2 p-2">
-                <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full" style={{ background: PALETA.find((c) => c.id === p.cor)?.amostra }} />
-                <span className={`min-w-0 flex-1 truncate font-extrabold ${p.ativo ? '' : 'text-muted'}`}>{p.nome}</span>
+                <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full" style={{ background: hexDaCor(p.cor) }} />
+                {/* Base de 7rem: com pouco espaço, os botões descem para a linha de baixo em vez de o nome encolher até sumir. */}
+                <span title={p.nome} className={`min-w-0 flex-[1_1_7rem] truncate font-extrabold ${p.ativo ? '' : 'text-muted'}`}>{p.nome}</span>
                 <Toggle checked={p.ativo} label={`Mostrar ${p.nome}`} onChange={(v) => mudar(p.marca_slug, { ativo: v })} />
                 <IconButton icon="up" label={`Subir ${p.nome}`} title="Subir" onClick={() => mover(i, -1)} disabled={i === 0} />
                 <IconButton icon="down" label={`Descer ${p.nome}`} title="Descer" onClick={() => mover(i, 1)} disabled={i === paineis.length - 1} />
@@ -504,7 +602,8 @@ function SecaoMarcas({ inicial, existe, onMudou }: { inicial: { itens?: ItemMarc
                 <div className="border-t border-black/10 p-3">
                   <CampoTexto rotulo={`Texto do painel de ${p.nome}`} valor={p.texto} onChange={(v) => mudar(p.marca_slug, { texto: v })}
                     max={LIMITES.marca.texto} padrao={padraoPainel(p.marca_slug).texto || 'Sem texto'} multilinha />
-                  <EscolherCor nome={p.nome} valor={p.cor} onChange={(cor) => mudar(p.marca_slug, { cor })} />
+                  <EscolherCor nome={p.nome} valor={p.cor} erroServidor={errosCor[p.marca_slug]}
+                    onChange={(cor) => { mudar(p.marca_slug, { cor }); setErrosCor(({ [p.marca_slug]: _, ...resto }) => resto); }} />
                   <FotoPainel painel={p} onChange={(imagem) => mudar(p.marca_slug, { imagem })} />
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button type="button" variant="ghost" className="min-h-11 px-3 py-1 text-sm"

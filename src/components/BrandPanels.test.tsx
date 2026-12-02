@@ -9,7 +9,7 @@ vi.mock('../api/client', async (importOriginal) => {
 
 import { api } from '../api/client';
 import { brands } from '../data/brands';
-import { paineisFinais } from '../data/paletaMarcas';
+import { corParaEnviar, estiloPainel, lerCor, luminancia, normalizarHex, paineisFinais, textoParaCor } from '../data/paletaMarcas';
 import { limparBlocosHome } from '../hooks/useBlocosHome';
 import BrandPanels, { estiloNome } from './BrandPanels';
 import TextRoll from './TextRoll';
@@ -78,6 +78,37 @@ describe('Painéis de marca na loja', () => {
 
   it('paineisFinais: marca sem texto editorial e sem texto no CMS fica sem parágrafo', () => {
     expect(paineisFinais([{ marca_slug: 'nova', texto: null, cor: 'grafite', imagem: null, marca: { id_marca: 9, nome: 'Nova', slug: 'nova' } }]))
-      .toEqual([{ slug: 'nova', nome: 'Nova', texto: '', classe: 'bg-[#2d3340] painel-grafite', imagem: null }]);
+      .toEqual([{ slug: 'nova', nome: 'Nova', texto: '', classe: 'bg-[#2d3340] painel-grafite text-white', estilo: {}, textoEscuro: false, imagem: null }]);
+  });
+});
+
+describe('Cor livre dos painéis de marca', () => {
+  it('normaliza #RRGGBB, manda o nome antigo para as 6 cores e o código em minúsculas para as outras', () => {
+    expect(normalizarHex(' #1A7F8E ')).toBe('#1a7f8e');
+    expect(normalizarHex('1a7f8e')).toBe('#1a7f8e');
+    for (const ruim of ['#12', '#1a7f8', '#1a7f8eg', 'azul', '']) expect(normalizarHex(ruim)).toBeNull();
+    expect(corParaEnviar('verde')).toBe('verde');
+    expect(corParaEnviar('#1F5C3A')).toBe('verde');
+    expect(corParaEnviar('#1A7F8E')).toBe('#1a7f8e');
+    expect(lerCor('nada')).toBe('azul-escuro');
+  });
+
+  it('texto escuro em cor clara, claro em cor escura; aviso só quando nem um nem outro tem contraste bom', () => {
+    expect(textoParaCor('#f5d000')).toMatchObject({ escuro: true, ilegivel: false });
+    expect(textoParaCor('#0f3d5c')).toMatchObject({ escuro: false, ilegivel: false });
+    expect(textoParaCor('#777777').ilegivel).toBe(true);
+    expect(textoParaCor('verde')).toMatchObject({ escuro: false, ilegivel: false });
+  });
+
+  it('cor livre vira "painel-livre" com o gradiente do noturno gerado do próprio código; as 6 seguem com as classes de antes', () => {
+    const v = estiloPainel('#1a7f8e');
+    expect(v.classe).toBe('painel-livre');
+    const estilo = v.estilo as Record<string, string>;
+    expect(estilo['--painel-cor']).toBe('#1a7f8e');
+    expect(luminancia(estilo['--painel-escuro'])).toBeLessThan(luminancia('#1a7f8e'));
+    expect(luminancia(estilo['--painel-claro'])).toBeGreaterThan(luminancia('#1a7f8e'));
+    expect(estiloPainel('roxo')).toEqual({ classe: 'bg-[#4b2a85] painel-roxo text-white', estilo: {}, textoEscuro: false });
+    const [p] = paineisFinais([{ marca_slug: 'nova', texto: 'Oi', cor: '#F5D000', imagem: null, marca: { id_marca: 9, nome: 'Nova', slug: 'nova' } }]);
+    expect(p).toMatchObject({ classe: 'painel-livre', textoEscuro: true });
   });
 });

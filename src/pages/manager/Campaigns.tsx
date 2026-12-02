@@ -16,6 +16,7 @@ import type { Campanha, Paginacao, Produto, SituacaoCampanha } from '../../types
 import { plural } from '../../utils/plural';
 import { IndicadorAcao } from '../../components/manager/ToggleSalvando';
 import { TEMPO_CONFIRMACAO, useAcao } from '../../hooks/useAcao';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
 
 const options = ['Todas', 'Ativa', 'Agendada', 'Encerrada'] as const;
 const situacaoValue: Record<(typeof options)[number], string> = { Todas: '', Ativa: 'ativa', Agendada: 'agendada', Encerrada: 'encerrada' };
@@ -32,16 +33,14 @@ export default function Campaigns() {
   const { data, loading, error, reload } = useApi(() => api.get<{ campanhas: Campanha[] }>('/campanhas', { situacao: situacaoValue[filtro] }), [filtro]);
   const [editing, setEditing] = useState<Campanha | 'nova' | null>(null);
 
-  const remove = async (c: Campanha) => {
-    if (!confirm(`Excluir a campanha “${c.titulo}”? Os produtos não são afetados.`)) return;
-    try {
-      await api.del(`/campanhas/${c.id_campanha}`);
-      toast('Campanha excluída.');
-      reload();
-    } catch (e) {
-      toast(errorMessage(e), 'error');
-    }
-  };
+  const exc = useExclusao();
+  const remove = (c: Campanha) => exc.pedir({
+    alvo: `Campanha “${c.titulo}”`,
+    descricao: 'Os produtos não são afetados.',
+    excluir: (corpo) => api.del(`/campanhas/${c.id_campanha}`, corpo),
+    sucesso: 'Campanha excluída.',
+    depois: reload,
+  });
 
   // "Encerrar agora": trava o botão, mostra "salvando" e o ✓; "Desfazer" devolve a data de fim anterior.
   const acao = useAcao();
@@ -63,6 +62,7 @@ export default function Campaigns() {
       <SectionHeader title="Campanhas">
         <Button variant="accent" onClick={() => setEditing('nova')}><Icon name="plus" className="mr-1 inline h-5 w-5 align-text-bottom" />Nova campanha</Button>
       </SectionHeader>
+      {exc.janela}
       <div className="mb-4"><ChipFilter label="Situação" options={options} value={filtro} onChange={setFiltro} /></div>
       {loading && <Loading />}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -94,7 +94,7 @@ export default function Campaigns() {
             </div>
             <div className="flex shrink-0 gap-1">
               <IconButton icon="edit" label={`Editar a campanha ${c.titulo}`} title="Editar campanha" onClick={() => setEditing(c)} />
-              <IconButton icon="trash" label={`Excluir a campanha ${c.titulo}`} title="Excluir campanha" danger onClick={() => remove(c)} />
+              {exc.pode && <IconButton icon="trash" label={`Excluir a campanha ${c.titulo}`} title="Excluir campanha" danger onClick={() => remove(c)} />}
             </div>
           </article>
         ))}

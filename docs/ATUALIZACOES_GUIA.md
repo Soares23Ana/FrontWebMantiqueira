@@ -207,3 +207,24 @@ Se ficou uma análise sem confirmar, ao abrir a tela aparecem "Continuar a anál
 ## Pedidos, Clientes e Painel
 
 - Se os números (contagens) não carregarem, a tela continua funcionando: os números somem e aparece **"Não deu para carregar os números. Tentar de novo"**.
+
+# Avisos de contas e contatos de exemplo
+
+- O sino e o cartão **"Avisos"** do Painel trazem dois avisos novos:
+  - **"N contas de exemplo na equipe"**: leva para **Equipe**.
+  - **"N contatos de exemplo nas configurações"**: leva para **Configurações**.
+- Se o sistema mandar um aviso que a tela ainda não conhece, ele aparece com o texto que veio e leva para o Painel; o resto da lista continua normal.
+
+# Exclusão com senha
+
+- Toda exclusão pede a **sua senha** numa janela: "Digite a sua senha para excluir". Vale para banner, pop-up, bloco, campanha, categoria, marca, traduções, nota, foto de produto e produto.
+- Se a senha estiver errada, a janela avisa e deixa tentar de novo. Se você não tiver permissão, ou se o item ainda estiver em uso, a janela explica o motivo.
+- **Equipe:** nova chave **"Pode excluir"**, ao lado de "Gerencia a equipe". Só quem gerencia a equipe vê e muda essa chave.
+- Quem não pode excluir não vê os botões de excluir.
+- **Produtos:** para tirar da vitrine, continue usando a chave **Ativo**. **"Excluir definitivamente"** só aparece quando o sistema permite (por exemplo, produto que nunca foi pedido). Na edição, **"Remover foto"** volta o produto para a imagem padrão.
+
+# Cor livre nos painéis de marca
+
+- Em **Conteúdo > Página inicial > Painéis de marca**, além das 6 cores, há o círculo **"Outra cor"**. Escolha no seletor ou digite o código (ex.: **#1F5C3A**).
+- O texto do painel fica claro ou escuro sozinho, conforme a cor. Se a cor deixar o texto difícil de ler, aparece um aviso (dá para salvar mesmo assim).
+- A prévia ao lado mostra o painel com a cor na hora. No modo noturno, a loja mostra a cor com um degradê.

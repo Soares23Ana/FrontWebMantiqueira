@@ -10,6 +10,7 @@ import { useApi } from '../../hooks/useApi';
 import { formatDateTime, formatDias } from '../../utils/format';
 import type { Paginacao } from '../../types';
 import { plural } from '../../utils/plural';
+import { useExclusao } from '../../components/manager/ConfirmarExclusao';
 
 export interface CarrinhoAtual {
   itens: { id_produto: number; sku: string; nome: string; quantidade: number }[];
@@ -90,15 +91,14 @@ function Notes({ id }: { id: number }) {
     }
   };
 
-  const remove = async (n: Nota) => {
-    if (!confirm('Excluir esta nota?')) return;
-    try {
-      await api.del(`/clientes/${id}/notas/${n.id_nota}`);
-      reload();
-    } catch (err) {
-      toast(errorMessage(err), 'error');
-    }
-  };
+  const exc = useExclusao();
+  const remove = (n: Nota) => exc.pedir({
+    alvo: 'Nota interna',
+    descricao: n.texto.length > 80 ? `“${n.texto.slice(0, 80)}…”` : `“${n.texto}”`,
+    excluir: (corpo) => api.del(`/clientes/${id}/notas/${n.id_nota}`, corpo),
+    sucesso: 'Nota excluída.',
+    depois: reload,
+  });
 
   return (
     <div className="rounded-card border border-black/10 p-4">
@@ -111,13 +111,15 @@ function Notes({ id }: { id: number }) {
       </form>
       {loading && <Loading className="py-4" />}
       {error && <ErrorState error={error} onRetry={reload} className="py-4" />}
+      {exc.janela}
       <ul className="mt-3 grid gap-2">
         {data?.notas.map((n) => (
           <li key={n.id_nota} className="rounded-box bg-surface p-3 text-sm">
             <p className="whitespace-pre-line">{n.texto}</p>
             <p className="mt-1 flex items-center gap-2 text-xs text-muted">
               <span className="flex-1">{n.autor?.nome ?? 'Equipe'} · {formatDateTime(n.criado_em)}</span>
-              {n.pode_excluir && <button onClick={() => remove(n)} className="font-extrabold text-accent hover:underline">Excluir</button>}
+              {n.pode_excluir && exc.pode && <button type="button" onClick={() => remove(n)} aria-label={`Excluir a nota de ${n.autor?.nome ?? 'Equipe'}`}
+                className="inline-flex min-h-11 items-center px-1 font-extrabold text-accent hover:underline md:min-h-0">Excluir</button>}
             </p>
           </li>
         ))}

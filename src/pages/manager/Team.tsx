@@ -33,7 +33,9 @@ export default function Team() {
   const acao = useAcao();
   const mudar = (id: number, campos: Partial<MembroEquipe>) =>
     setData((d) => d && { ...d, usuarios: d.usuarios.map((x) => (x.id_usuario === id ? { ...x, ...campos } : x)) });
-  const patch = (u: MembroEquipe, campo: 'ativo' | 'pode_gerenciar_equipe', valor: boolean, msg: string): void => {
+  // A coluna "Pode excluir" só aparece para quem gerencia a equipe (a tela já é só deles; a checagem fica aqui também).
+  const gerencia = !!user?.pode_gerenciar_equipe;
+  const patch = (u: MembroEquipe, campo: 'ativo' | 'pode_gerenciar_equipe' | 'pode_excluir', valor: boolean, msg: string): void => {
     void acao.executar(`${campo}-${u.id_usuario}`, {
       aplicar: () => mudar(u.id_usuario, { [campo]: valor }),
       reverter: () => mudar(u.id_usuario, { [campo]: !valor }),
@@ -49,8 +51,8 @@ export default function Team() {
         <Button variant="accent" onClick={() => setEditing('novo')}><Icon name="plus" className="mr-1 inline h-5 w-5 align-text-bottom" />Novo usuário</Button>
       </SectionHeader>
       {error ? <ErrorState error={error} onRetry={reload} /> : (
-        <TableCard headers={['Nome', 'Cargo', 'Contato', 'Desde', 'Gerencia a equipe', 'Ativo', '']} isEmpty={!loading && data?.usuarios.length === 0} empty="Nenhum usuário.">
-          {loading && <tr><td colSpan={7}><Loading className="py-8" /></td></tr>}
+        <TableCard headers={['Nome', 'Cargo', 'Contato', 'Desde', 'Gerencia a equipe', ...(gerencia ? ['Pode excluir'] : []), 'Ativo', '']} isEmpty={!loading && data?.usuarios.length === 0} empty="Nenhum usuário.">
+          {loading && <tr><td colSpan={gerencia ? 8 : 7}><Loading className="py-8" /></td></tr>}
           {data?.usuarios.map((u) => {
             const me = u.id_usuario === user?.id;
             return (
@@ -61,6 +63,8 @@ export default function Team() {
                 <td className="px-4 text-sm text-muted">{formatDate(u.criado_em)}</td>
                 <td className="px-4"><ToggleSalvando checked={u.pode_gerenciar_equipe} label={`${u.nome} gerencia a equipe`} estado={acao.estado(`pode_gerenciar_equipe-${u.id_usuario}`)}
                   onChange={(v) => patch(u, 'pode_gerenciar_equipe', v, v ? `${u.nome} agora gerencia a equipe` : `${u.nome} não gerencia mais a equipe`)} /></td>
+                {gerencia && <td className="px-4"><ToggleSalvando checked={!!u.pode_excluir} label={`${u.nome} pode excluir`} estado={acao.estado(`pode_excluir-${u.id_usuario}`)}
+                  onChange={(v) => patch(u, 'pode_excluir', v, v ? `${u.nome} agora pode excluir (com a senha)` : `${u.nome} não pode mais excluir`)} /></td>}
                 <td className="px-4">{me ? <span className="text-xs text-muted">—</span> : <ToggleSalvando checked={u.ativo} label={`Ativar ${u.nome}`} estado={acao.estado(`ativo-${u.id_usuario}`)}
                   onChange={(v) => patch(u, 'ativo', v, v ? `${u.nome} reativado` : `${u.nome} desativado: perdeu o acesso`)} />}</td>
                 <td className="px-4 text-right">
@@ -73,15 +77,16 @@ export default function Team() {
           })}
         </TableCard>
       )}
-      {editing && <MemberModal membro={editing === 'novo' ? null : editing} souEu={editing !== 'novo' && editing.id_usuario === user?.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing && <MemberModal gerencia={gerencia} membro={editing === 'novo' ? null : editing} souEu={editing !== 'novo' && editing.id_usuario === user?.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </>
   );
 }
 
-function MemberModal({ membro, souEu, onClose, onSaved }: { membro: MembroEquipe | null; souEu: boolean; onClose: () => void; onSaved: () => void }) {
+function MemberModal({ membro, souEu, gerencia: euGerencio = true, onClose, onSaved }: { membro: MembroEquipe | null; souEu: boolean; gerencia?: boolean; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [form, setForm] = useState({ nome: membro?.nome ?? '', email: membro?.email ?? '', cargo: membro?.cargo ?? '', telefone: formatPhone(membro?.telefone), senha: '' });
   const [gerencia, setGerencia] = useState(membro?.pode_gerenciar_equipe ?? false);
+  const [excluir, setExcluir] = useState(membro?.pode_excluir ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: k === 'telefone' ? formatPhone(e.target.value) : e.target.value });
@@ -91,6 +96,7 @@ function MemberModal({ membro, souEu, onClose, onSaved }: { membro: MembroEquipe
     setErrors({});
     setFormError('');
     const body: Record<string, unknown> = { nome: form.nome.trim(), email: form.email.trim(), cargo: form.cargo.trim() || null, pode_gerenciar_equipe: gerencia };
+    if (euGerencio) body.pode_excluir = excluir;
     if (form.telefone) body.telefone = form.telefone;
     if (form.senha) body.senha = form.senha;
     try {
@@ -130,6 +136,9 @@ function MemberModal({ membro, souEu, onClose, onSaved }: { membro: MembroEquipe
         <PasswordField label={membro ? 'Nova senha (deixe vazio para manter)' : 'Senha (8 a 72 caracteres)'} mandatory={!membro}
           autoComplete="new-password" value={form.senha} onChange={set('senha')} error={errors.senha} />
         <label className="mt-4 flex items-center gap-2 text-sm"><Toggle checked={gerencia} label="Gerencia a equipe" onChange={setGerencia} /> Pode gerenciar a equipe</label>
+        {euGerencio && (
+          <label className="mt-3 flex items-center gap-2 text-sm"><Toggle checked={excluir} label="Pode excluir" onChange={setExcluir} /> Pode excluir (sempre pedindo a própria senha)</label>
+        )}
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" variant="primary">Salvar</Button>

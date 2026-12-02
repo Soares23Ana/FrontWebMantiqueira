@@ -8,6 +8,8 @@ export interface Usuario {
   email: string;
   tipo: TipoUsuario;
   pode_gerenciar_equipe: boolean;
+  /** Pode excluir (com a senha). Contrato provisório: sem o campo, a tela mostra os botões e o back decide (403). */
+  pode_excluir?: boolean;
 }
 
 export interface Paginacao {
@@ -72,6 +74,8 @@ export interface Produto {
   estoque?: number;
   estoque_minimo?: number;
   ativo?: boolean;
+  /** false: o back já disse que não dá para excluir de vez (ex.: tem pedidos). Sem o campo, o botão aparece e o back responde 409. */
+  pode_excluir_definitivo?: boolean;
   criado_em?: string;
   atualizado_em?: string;
 }
@@ -310,6 +314,8 @@ export interface MembroEquipe {
   email: string;
   tipo: TipoUsuario;
   pode_gerenciar_equipe: boolean;
+  /** Pode excluir (com a senha). Contrato provisório. */
+  pode_excluir?: boolean;
   cargo: string | null;
   telefone: string | null;
   ativo: boolean;
@@ -413,11 +419,14 @@ export interface AvisoCliente {
 // ---------- Central de avisos do gestor ----------
 
 export type TipoAviso = 'estoque_baixo' | 'pedido_parado' | 'novos_cadastros' | 'redefinicao_senha'
-  | 'produto_sem_foto' | 'produto_sem_categoria' | 'mapa_pendente' | 'importacao_aguardando';
+  | 'produto_sem_foto' | 'produto_sem_categoria' | 'mapa_pendente' | 'importacao_aguardando'
+  | 'contas_exemplo' | 'contatos_exemplo';
 
 export interface AvisoGestor {
-  tipo: TipoAviso;
-  quantidade: number;
+  /** Tipo do aviso. O back pode mandar um tipo que o front ainda não conhece: aí vale o texto dele e o link vai ao Painel. */
+  tipo: TipoAviso | (string & {});
+  /** null quando o back não manda número (o aviso vale, sem contagem). */
+  quantidade: number | null;
   titulo: string;
   detalhe: string;
   /** Caminho do próprio front (ex.: /gestor/pedidos?parado=true). */

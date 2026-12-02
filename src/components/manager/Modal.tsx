@@ -32,7 +32,7 @@ export default function Modal({ title, onClose, children, wide = false }: Props)
         className={`max-h-[90vh] w-full overflow-y-auto rounded-panel bg-white p-6 shadow-2xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="text-xl font-extrabold">{title}</h3>
-          <button type="button" aria-label="Fechar" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full hover:bg-surface">
+          <button type="button" aria-label="Fechar" onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-surface md:h-9 md:w-9">
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>

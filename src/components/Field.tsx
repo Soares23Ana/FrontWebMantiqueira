@@ -37,7 +37,7 @@ export function PasswordField({ visivelInicial = false, ...props }: PasswordProp
     <Field {...props} type={visivel ? 'text' : 'password'}
       adornment={
         <button type="button" onClick={() => setVisivel((v) => !v)} aria-label={rotulo} title={rotulo} aria-pressed={visivel}
-          className="grid h-9 w-9 place-items-center rounded-full text-muted transition hover:text-brand">
+          className="grid h-11 w-11 place-items-center rounded-full text-muted transition hover:text-brand md:h-9 md:w-9">
           <Icon name={visivel ? 'eyeOff' : 'eye'} className="h-5 w-5" />
         </button>
       } />

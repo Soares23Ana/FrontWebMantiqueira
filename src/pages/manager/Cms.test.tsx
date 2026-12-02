@@ -10,6 +10,9 @@ vi.mock('../../api/client', async (importOriginal) => {
 
 import { api } from '../../api/client';
 import Cms from './Cms';
+import { confirmarComSenha, SENHA_TESTE } from '../../test/exclusao';
+
+const CORPO = { senha_confirmacao: SENHA_TESTE };
 
 const banner = (id: number, titulo: string, situacao: string, extra: Record<string, unknown> = {}) => ({
   id_banner: id, titulo, link: null, imagem_url: '/img/b.webp', ordem: id, ativo: situacao !== 'inativo', inicio_em: null, fim_em: null, situacao,
@@ -102,11 +105,12 @@ describe('CMS: banners', () => {
     expect(within(grupo).getAllByRole('button')).toHaveLength(2);
   });
 
-  it('excluir pede confirmação no próprio cartão e chama o DELETE de antes', async () => {
+  it('excluir pede a senha na janela única e chama o DELETE de antes com senha_confirmacao', async () => {
     abrir();
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir Banner Páscoa' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
-    expect(api.del).toHaveBeenCalledWith('/cms/2');
+    const janela = await confirmarComSenha();
+    expect(within(janela).getByText('Banner “Banner Páscoa”')).toBeInTheDocument();
+    expect(api.del).toHaveBeenCalledWith('/cms/2', CORPO);
   });
 
   const abrirModal = async () => {
@@ -225,20 +229,21 @@ describe('CMS: pop-up', () => {
     await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/cms/blocos/popup', { ativo: false }));
   });
 
-  it('excluir pede confirmação no próprio cartão (sem window.confirm) e chama o mesmo DELETE', async () => {
+  it('excluir pede a senha (sem window.confirm); Cancelar não exclui; confirmar chama o mesmo DELETE com a senha', async () => {
     const confirmar = vi.fn();
     vi.stubGlobal('confirm', confirmar);
     blocos = [popup()];
     await irParaPopup();
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir pop-up' }));
-    expect(screen.getByText('Excluir o pop-up e a imagem dele?')).toBeInTheDocument();
+    const janela = await screen.findByRole('dialog', { name: 'Digite a sua senha para excluir' });
+    expect(within(janela).getByText('O pop-up e a imagem dele são apagados.')).toBeInTheDocument();
+    await userEvent.click(within(janela).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog', { name: 'Digite a sua senha para excluir' })).not.toBeInTheDocument();
     expect(api.del).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Não' }));
-    expect(screen.queryByText('Excluir o pop-up e a imagem dele?')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Excluir pop-up' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Sim, excluir' }));
-    await vi.waitFor(() => expect(api.del).toHaveBeenCalledWith('/cms/blocos/popup'));
+    await confirmarComSenha();
+    await vi.waitFor(() => expect(api.del).toHaveBeenCalledWith('/cms/blocos/popup', CORPO));
     expect(confirmar).not.toHaveBeenCalled();
   });
 });

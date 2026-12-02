@@ -9,6 +9,7 @@ vi.mock('../../../context/ToastContext', () => ({ useToast: () => toast }));
 
 import Imports from '../Imports';
 import MapasErp from './MapasErp';
+import { confirmarComSenha, SENHA_TESTE } from '../../../test/exclusao';
 
 const pag = (total: number) => ({ total, pagina: 1, limite: 10, total_paginas: 1 });
 const MAPAS = [
@@ -166,7 +167,8 @@ describe('Traduções do sistema da empresa', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Ações da abreviação SAB.' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Excluir' }));
-    await vi.waitFor(() => expect(chamadas.some((c) => c.metodo === 'DELETE' && c.caminho === '/mapas/abreviacoes/4')).toBe(true));
+    await confirmarComSenha();
+    await vi.waitFor(() => expect(chamadas.find((c) => c.metodo === 'DELETE')).toMatchObject({ caminho: '/mapas/abreviacoes/4', corpo: { senha_confirmacao: SENHA_TESTE } }));
   });
 
   it('o menu "⋯" fecha com Esc e devolve o foco ao botão', async () => {
@@ -269,8 +271,9 @@ describe('Traduções: marcas por palavra no nome', () => {
 
     await userEvent.click(within(linha('PHEBO')).getByRole('button', { name: 'Ações da regra PHEBO' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Excluir' }));
-    await vi.waitFor(() => expect(chamadas.find((c) => c.metodo === 'DELETE')).toMatchObject({ caminho: '/mapas/marcas-nome/22' }));
-    expect(toast).toHaveBeenCalledWith('Regra excluída.');
+    await confirmarComSenha();
+    await vi.waitFor(() => expect(chamadas.find((c) => c.metodo === 'DELETE')).toMatchObject({ caminho: '/mapas/marcas-nome/22', corpo: { senha_confirmacao: SENHA_TESTE } }));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Regra excluída.'));
   });
 
   it('servidor recusa ligar: a chave volta como estava', async () => {

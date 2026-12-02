@@ -122,7 +122,8 @@ export const api = {
   post: <T>(path: string, body?: unknown, query?: Query) => request<T>(path, { method: 'POST', body, query }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
-  del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  /** O corpo é opcional: as exclusões da equipe mandam { senha_confirmacao }. */
+  del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
 };
 
 /** Busca todas as páginas de uma lista paginada (para exportar CSV). */

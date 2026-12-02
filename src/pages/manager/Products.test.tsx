@@ -9,6 +9,7 @@ vi.mock('./Taxonomies', () => ({ default: () => <p>Tela de categorias e marcas</
 
 import { downloadCsv } from '../../utils/csv';
 import Products from './Products';
+import { confirmarComSenha, SENHA_TESTE } from '../../test/exclusao';
 
 const BEBIDAS = { id_categoria: 1, nome: 'Bebidas', slug: 'bebidas' };
 
@@ -420,5 +421,68 @@ describe('Produtos: chave "Ativo" com a linha que fica', () => {
     await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u, init]) => String(u).endsWith('/produtos/1') && init?.method === 'PATCH')).toBe(true));
     expect(nome.closest('tr')).toHaveClass('opacity-60');
     expect(within(linha).getByText('Inativo')).toBeInTheDocument();
+  });
+});
+
+describe('Produtos: exclusão com senha', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const deletes = () => vi.mocked(fetch).mock.calls
+    .filter(([, init]) => init?.method === 'DELETE')
+    .map(([u, init]) => ({ caminho: new URL(String(u), 'http://localhost').pathname.replace('/api/v1', ''), corpo: JSON.parse(String(init?.body ?? 'null')) }));
+
+  it('"Excluir definitivamente" some quando o back diz que não pode; "Ativo" (desativar) continua; pede a senha e manda o DELETE', async () => {
+    falarComApi([TODOS[0], { ...TODOS[3], pode_excluir_definitivo: false } as ReturnType<typeof produto>]);
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Produto Com Foto D' }));
+    let janela = screen.getByRole('dialog', { name: 'Editar produto' });
+    expect(within(janela).queryByRole('button', { name: /Excluir definitivamente/ })).not.toBeInTheDocument();
+    expect(within(janela).getByRole('switch', { name: 'Produto ativo' })).toBeInTheDocument();
+    await userEvent.click(within(janela).getByRole('button', { name: 'Cancelar' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Produto Com Foto A' }));
+    janela = screen.getByRole('dialog', { name: 'Editar produto' });
+    expect(within(janela).getByRole('switch', { name: 'Produto ativo' })).toBeInTheDocument();
+    await userEvent.click(within(janela).getByRole('button', { name: /Excluir definitivamente/ }));
+    const senha = await confirmarComSenha(SENHA_TESTE, 'Excluir definitivamente');
+    expect(within(senha).getByText('Produto “Produto Com Foto A” (SKU-A)')).toBeInTheDocument();
+    await vi.waitFor(() => expect(deletes()).toEqual([{ caminho: '/produtos/1/definitivo', corpo: { senha_confirmacao: SENHA_TESTE } }]));
+  });
+
+  it('409 PRODUTO_TEM_PEDIDOS: a janela continua aberta com a mensagem do servidor ("use desativar")', async () => {
+    falarComApi();
+    const comPedidos = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (init?.method === 'DELETE'
+      ? new Response(JSON.stringify({ sucesso: false, mensagem: 'Este produto tem pedidos, use desativar.', codigo: 'PRODUTO_TEM_PEDIDOS' }), { status: 409 })
+      : comPedidos(url, init)));
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Produto Com Foto A' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Editar produto' })).getByRole('button', { name: /Excluir definitivamente/ }));
+    const senha = await confirmarComSenha(SENHA_TESTE, 'Excluir definitivamente');
+    expect(await within(senha).findByRole('alert')).toHaveTextContent('Este produto tem pedidos, use desativar.');
+    expect(screen.getByRole('dialog', { name: 'Digite a sua senha para excluir' })).toBeInTheDocument();
+  });
+
+  it('salvar a edição nunca manda imagem_url (a foto só sai pelo DELETE com a senha)', async () => {
+    falarComApi();
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Produto Com Foto A' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Editar produto' })).getByRole('button', { name: 'Salvar' }));
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    expect(JSON.parse(String(patch[1]!.body))).not.toHaveProperty('imagem_url');
+    expect(deletes()).toEqual([]);
+  });
+
+  it('"Remover foto" pede a senha e manda o DELETE da imagem; produto sem foto não tem o botão', async () => {
+    falarComApi();
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Produto Sem Foto B' }));
+    expect(within(screen.getByRole('dialog', { name: 'Editar produto' })).queryByRole('button', { name: /Remover a foto/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Produto Com Foto A' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Editar produto' })).getByRole('button', { name: 'Remover a foto de Produto Com Foto A' }));
+    await confirmarComSenha(SENHA_TESTE, 'Remover foto');
+    await vi.waitFor(() => expect(deletes()).toEqual([{ caminho: '/produtos/1/imagem', corpo: { senha_confirmacao: SENHA_TESTE } }]));
   });
 });

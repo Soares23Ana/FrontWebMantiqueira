@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { ListaAvisos } from '../../components/manager/AvisosBell';
 import Badge from '../../components/manager/Badge';
-import { avisosAtivos } from '../../utils/avisos';
+import { avisosAtivos, lerAvisos } from '../../utils/avisos';
 import { plural } from '../../utils/plural';
 import SectionHeader from '../../components/manager/SectionHeader';
 import StatCard from '../../components/StatCard';
@@ -11,7 +11,7 @@ import { ErrorState, Loading } from '../../components/State';
 import { useApi } from '../../hooks/useApi';
 import { lerContagensPedidos } from '../../utils/contagens';
 import { formatDate } from '../../utils/format';
-import type { AvisosGestor, Paginacao, Pedido } from '../../types';
+import type { Paginacao, Pedido } from '../../types';
 
 interface Painel {
   pedidos_pendentes: number;
@@ -31,7 +31,7 @@ export default function Overview() {
   // Mesma contagem da faixa de etapas de Pedidos (sem período), para o cartão bater com a lista que ele abre.
   const etapas = useApi(() => api.get<unknown>('/pedidos/contagens').then(lerContagensPedidos), []);
   const alertas = useApi(() => api.get<Alertas>('/painel/alertas-reposicao'), []);
-  const avisos = useApi(() => api.get<AvisosGestor>('/painel/avisos'), []);
+  const avisos = useApi(() => api.get<unknown>('/painel/avisos').then(lerAvisos), []);
   const pendentes = useApi(
     () => api.get<{ pedidos: Pedido[]; paginacao: Paginacao }>('/pedidos', { status: 'Aguardando Separação,Em Separação', limite: 6 }),
     [],

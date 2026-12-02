@@ -52,6 +52,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Usuário logado sem exigir o AuthProvider: undefined quando não há provider (ex.: telas testadas isoladas). */
+export function useUsuarioOpcional(): Usuario | null | undefined {
+  const ctx = useContext(AuthContext);
+  return ctx ? ctx.user : undefined;
+}
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth fora do AuthProvider');
